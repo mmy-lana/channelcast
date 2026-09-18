@@ -26,7 +26,7 @@ create table public.profiles (
   status_message text default '',
   created_at timestamptz default timezone('utc'::text, now()) not null,
   updated_at timestamptz default timezone('utc'::text, now()) not null,
-  constraint username_len check (char_length(username) >= 3 and char_length(username) <= 30),
+  constraint username_len check (char_length(username) >= 3 and char_length(username) <= 40),
   constraint display_name_len check (char_length(display_name) >= 1 and char_length(display_name) <= 50)
 );
 
@@ -34,16 +34,19 @@ create trigger set_profiles_updated_at
   before update on public.profiles
   for each row execute function public.handle_updated_at();
 
--- Automatic profile creation on auth.users signup (search_path pinned)
+-- Automatic profile creation on auth.users signup or guest session (search_path pinned)
 create or replace function public.handle_new_user()
 returns trigger as $$
 declare
   raw_username text;
   raw_display_name text;
 begin
-  raw_username := coalesce(new.raw_user_meta_data->>'username', 'user_' || substr(new.id::text, 1, 8));
+  raw_username := coalesce(
+    new.raw_user_meta_data->>'username',
+    'guest_' || substr(new.id::text, 1, 6) || '#' || floor(1000 + random() * 9000)::text
+  );
   raw_display_name := coalesce(new.raw_user_meta_data->>'display_name', raw_username);
-  
+
   insert into public.profiles (id, username, display_name, avatar_url)
   values (new.id, raw_username, raw_display_name, new.raw_user_meta_data->>'avatar_url');
   return new;
@@ -218,8 +221,19 @@ create policy "Users can delete their own reactions"
   using (auth.uid() = user_id);
 
 -- Realtime Publication
+alter table public.messages replica identity full;
+alter table public.reactions replica identity full;
+
 alter publication supabase_realtime add table public.messages;
 alter publication supabase_realtime add table public.reactions;
+
+-- Default public channel seeds
+insert into public.channels (slug, name, description, topic)
+values
+  ('general', 'general', 'General community conversation', 'Welcome to Channelcast!'),
+  ('technology', 'technology', 'Engineering, code, and architecture discussion', 'Tech and programming chat'),
+  ('random', 'random', 'Casual discussions and off-topic topics', 'Non-work and miscellaneous conversation')
+on conflict (slug) do nothing;
 ```
 
 ---
@@ -546,6 +560,37 @@ export function useAuth() {
       .select('*')
       .eq('id', userId)
       .maybeSingle();
+
+    // Self-healing recovery: auto-provisions missing profile row to eliminate redirect loop
+    if (!data && currentUser.value) {
+      const meta = currentUser.value.user_metadata ?? {};
+      const fallbackUsername = meta.username || `user_${userId.slice(0, 8)}`;
+      const fallbackDisplayName = meta.display_name || fallbackUsername;
+      const fallbackAvatar = meta.avatar_url || null;
+
+      const { data: created, error: insertError } = await supabase
+        .from('profiles')
+        .upsert({
+          id: userId,
+          username: fallbackUsername,
+          display_name: fallbackDisplayName,
+          avatar_url: fallbackAvatar,
+        })
+        .select('*')
+        .single();
+
+      if (!insertError && created) {
+        return {
+          id: created.id,
+          username: created.username,
+          displayName: created.display_name,
+          avatarUrl: created.avatar_url,
+          statusMessage: created.status_message,
+          createdAt: created.created_at,
+          updatedAt: created.updated_at,
+        };
+      }
+    }
 
     if (error || !data) {
       authError.value = error ? error.message : 'Profile not found';
@@ -1128,13 +1173,14 @@ In `MessageItem.vue`:
 - [ ] 3.8 Create `ChannelListItem.vue` ensuring `min-h-[44px]` touch targets.
 
 ### Phase 4: Domain Logic, Reactive State, and Specialized APIs
-- [ ] 4.1 Implement `useAuth.ts` with immutable profile accessors and session management.
-- [ ] 4.2 Implement `useChannels.ts` for channel listing, validation, and creator administration.
-- [ ] 4.3 Implement `useChatMessages.ts` with `client_nonce` deduping, realtime subscriptions, and reply snapshot handling.
+- [ ] 4.1 Implement `useAuth.ts` with immutable profile accessors, session management, and self-healing profile recovery.
+- [ ] 4.2 Implement `useChannels.ts` for channel listing, validation, and creator administration with default seed channels.
+- [ ] 4.3 Implement `useChatMessages.ts` with `client_nonce` deduping, idempotent retry handling, and offline multi-language profanity sanitization.
 - [ ] 4.4 Implement `useMessageReactions.ts` consuming the atomic `toggle_reaction` RPC.
 - [ ] 4.5 Implement `usePresence.ts` managing real-time channel presence.
 - [ ] 4.6 Implement `useTypingIndicator.ts` broadcasting typing activity.
 - [ ] 4.7 Implement `useResponsiveLayout.ts` coordinating `visualViewport` adjustments and drawer navigation.
+- [ ] 4.8 Implement offline multi-language profanity filter in `src/utils/text.ts` and anonymous guest login in `src/views/AuthView.vue`.
 
 ### Phase 5: Complete Page/Screen Assembly & Responsive Shell
 - [ ] 5.1 Build `ChannelHeader.vue` with truncated channel title and drawer toggle buttons.
