@@ -31,17 +31,19 @@ export function useTypingIndicator(options: UseTypingIndicatorOptions) {
   let pulseTimer: number | undefined;
   let lastPulseAt = 0;
   let stopped = true;
+  let isSubscribed = false;
 
   const typers = new Map<UUID, { displayName: string; timer: number }>();
 
   function sendMessage(isTyping: boolean): void {
+    if (!channel || !isSubscribed) return;
     const payload: TypingBroadcastPayload = {
       userId: options.userId(),
       displayName: options.displayName(),
       isTyping,
     };
     void channel
-      ?.send({ type: 'broadcast', event: 'typing', payload })
+      .send({ type: 'broadcast', event: 'typing', payload })
       .catch(() => undefined);
   }
 
@@ -84,11 +86,14 @@ export function useTypingIndicator(options: UseTypingIndicatorOptions) {
       syncList();
     });
 
-    channel.subscribe();
+    channel.subscribe((status) => {
+      isSubscribed = status === 'SUBSCRIBED';
+    });
   }
 
   function teardown(): void {
     stopTyping();
+    isSubscribed = false;
     if (channel) {
       supabase.removeChannel(channel);
       channel = null;

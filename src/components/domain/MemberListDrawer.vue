@@ -65,7 +65,7 @@ const offlineMembers = computed(() =>
               <UserPresenceBadge
                 :profile="{
                   id: presence.userId,
-                  username: '',
+                  username: offlineUsers.find((p) => p.id === presence.userId)?.username || presence.displayName.toLowerCase().replace(/\s+/g, '_'),
                   displayName: presence.displayName,
                   avatarUrl: presence.avatarUrl,
                   statusMessage: '',

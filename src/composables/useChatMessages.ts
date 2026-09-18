@@ -417,36 +417,7 @@ export function useChatMessages(channelId: () => UUID) {
       );
 
     // Reactions stream
-    channel
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'reactions' },
-        (payload) => {
-          const row = payload.new as {
-            message_id: string;
-            user_id: string;
-            reaction_code: string;
-          };
-          const target = messages.value.find((m) => m.id === row.message_id);
-          if (!target) return;
-
-          const group = target.reactions.find((r) => r.code === row.reaction_code);
-          if (group) {
-            if (!group.userIds.includes(row.user_id)) {
-              group.userIds.push(row.user_id);
-              group.count += 1;
-            }
-            if (row.user_id === currentUserId) group.hasReacted = true;
-          } else {
-            target.reactions.push({
-              code: row.reaction_code,
-              count: 1,
-              hasReacted: row.user_id === currentUserId,
-              userIds: [row.user_id],
-            });
-          }
-        },
-      )
+      channel
       .on(
         'postgres_changes',
         { event: 'DELETE', schema: 'public', table: 'reactions' },
@@ -473,7 +444,11 @@ export function useChatMessages(channelId: () => UUID) {
           }
         },
       )
-      .subscribe();
+      .subscribe((status, err) => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          console.error(`Realtime message subscription failed: ${status}`, err);
+        }
+      });
   }
 
   function teardownRealtime(): void {
