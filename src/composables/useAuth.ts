@@ -110,6 +110,7 @@ export function useAuth() {
     error: readonly(authError),
     isAuthenticated,
     initializeAuth,
+    fetchProfile,
     updateProfile,
     signOut,
   };
