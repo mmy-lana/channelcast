@@ -53,6 +53,7 @@ export function useAuth() {
    * then a re-read so the returned profile is the persisted truth.
    */
   async function fetchProfile(userId: string): Promise<Profile | null> {
+    authError.value = null;
     const { data, error } = await supabase
       .from('profiles')
       .select('*')
@@ -64,6 +65,7 @@ export function useAuth() {
       return null;
     }
 
+    // Only attempt self-healing upsert if there was NO error and row is truly empty
     if (!data) {
       const metadata = currentUser.value?.user_metadata ?? {};
       const username =
@@ -76,29 +78,22 @@ export function useAuth() {
           : username;
       const avatarUrl = typeof metadata.avatar_url === 'string' ? metadata.avatar_url : null;
 
-      const provisioned = await supabase.from('profiles').upsert({
-        id: userId,
-        username,
-        display_name: displayName,
-        avatar_url: avatarUrl,
-      });
-      if (provisioned.error) {
-        authError.value = provisioned.error.message;
-        return null;
-      }
-
-      const { data: healed, error: refetchError } = await supabase
+      const { data: created, error: insertError } = await supabase
         .from('profiles')
+        .upsert({
+          id: userId,
+          username,
+          display_name: displayName,
+          avatar_url: avatarUrl,
+        })
         .select('*')
-        .eq('id', userId)
-        .maybeSingle();
-      if (refetchError || !healed) {
-        authError.value = refetchError
-          ? refetchError.message
-          : 'Profile provisioning failed after re-fetch';
+        .single();
+
+      if (insertError) {
+        authError.value = insertError.message;
         return null;
       }
-      return mapProfileRow(healed);
+      return created ? mapProfileRow(created) : null;
     }
 
     return mapProfileRow(data);

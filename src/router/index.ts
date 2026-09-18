@@ -48,10 +48,11 @@ function safeRedirectTarget(value: unknown): string | null {
  * "Setup Required" screen.
  *
  * The guard awaits full auth initialization (session + profile hydration)
- * before evaluating permissions: a valid session without a profiles row used
- * to redirect to "/" while the view rendered the sign-in prompt — trapping
- * the user in a redirect loop. fetchProfile() self-heals the missing row, so
- * by the time the guard decides, hydration reflects the persisted profile.
+ * before evaluating permissions. A valid session with a broken profile
+ * (e.g. PGRST205) sets an auth error; the guard treats that as "not
+ * authenticated" so / keeps the user on the diagnostic screen instead of
+ * ping-ponging them back to /auth. Only a clean session redirects /auth
+ * to the app.
  */
 router.beforeEach(async (to) => {
   if (!isConfigured) return true;
@@ -59,11 +60,15 @@ router.beforeEach(async (to) => {
   const auth = useAuth();
   await auth.initializeAuth();
 
-  if (to.meta.requiresAuth && !auth.session.value) {
+  const hasSession = Boolean(auth.session.value);
+
+  // If page requires auth and user has no session, redirect to /auth
+  if (to.meta.requiresAuth && !hasSession) {
     return { name: 'auth', query: { redirect: to.fullPath } };
   }
 
-  if (to.name === 'auth' && auth.session.value) {
+  // If user visits /auth while having a valid session, only redirect to / if there is NO auth error
+  if (to.name === 'auth' && hasSession && !auth.error.value) {
     const redirect = safeRedirectTarget(to.query.redirect);
     const location: RouteLocationRaw = redirect ? { path: redirect } : { name: 'home' };
     return location;

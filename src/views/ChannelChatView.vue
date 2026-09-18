@@ -272,9 +272,36 @@ function onTyping(isTyping: boolean): void {
       <p class="text-sm text-chat-secondary">Loading…</p>
     </div>
 
-    <!-- Signed-out prompt -->
+    <!-- Backend/Database Error or Degraded Session State -->
     <div
-      v-else-if="!auth.isAuthenticated.value"
+      v-else-if="auth.session.value && !auth.isAuthenticated.value"
+      class="flex h-full flex-col items-center justify-center gap-4 bg-chat-canvas px-6 text-center"
+      role="alert"
+    >
+      <div class="flex h-14 w-14 items-center justify-center rounded-chat-xl bg-chat-danger/15 text-chat-danger">
+        <svg viewBox="0 0 24 24" class="h-7 w-7" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" y1="8" x2="12" y2="12" />
+          <line x1="12" y1="16" x2="12.01" y2="16" />
+        </svg>
+      </div>
+      <h1 class="text-xl font-bold text-chat-primary select-none">Database Connection Error</h1>
+      <p class="max-w-md text-sm text-chat-secondary">
+        {{ auth.error.value || 'Could not load your profile from Supabase. Please ensure all database migrations are applied in your Supabase SQL Editor.' }}
+      </p>
+      <div class="flex gap-3 mt-2">
+        <BaseButton variant="secondary" @click="auth.initializeAuth()">
+          Retry Connection
+        </BaseButton>
+        <BaseButton variant="danger" @click="logout()">
+          Sign Out
+        </BaseButton>
+      </div>
+    </div>
+
+    <!-- Signed-out prompt (strictly when no session exists) -->
+    <div
+      v-else-if="!auth.session.value"
       class="flex h-full flex-col items-center justify-center gap-5 bg-chat-canvas px-6"
     >
       <div

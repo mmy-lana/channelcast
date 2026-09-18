@@ -26,6 +26,9 @@ export function useChatMessages(channelId: () => UUID) {
   // RealtimeChannel class type through UnwrapRef and breaks its members.
   let activeSubscription: RealtimeChannel | null = null;
   const PAGE_LIMIT = 50;
+  // Query sequence counter: monotonic per issued fetch, so a slow response for
+  // a previously-selected channel can be discarded when the user switches.
+  let currentQueryId = 0;
 
   function aggregateReactions(
     raw: Array<{ reaction_code: string; user_id: string }>,
@@ -57,6 +60,7 @@ export function useChatMessages(channelId: () => UUID) {
   ): Promise<void> {
     if (isLoadingHistory.value) return;
     isLoadingHistory.value = true;
+    const queryId = ++currentQueryId;
 
     try {
       let query = supabase
@@ -87,6 +91,8 @@ export function useChatMessages(channelId: () => UUID) {
 
       const { data, error } = await query;
       if (error) throw error;
+
+      if (queryId !== currentQueryId) return; // Discard stale response from prior channel
 
       if (!data || data.length < PAGE_LIMIT) {
         hasMoreHistory.value = false;
@@ -324,11 +330,17 @@ export function useChatMessages(channelId: () => UUID) {
 
           if (messages.value.some((m) => m.id === row.id)) return;
 
-          const { data: authorData } = await supabase
-            .from('profiles')
-            .select('*')
-            .eq('id', row.user_id)
-            .single();
+          let authorData = null;
+          try {
+            const res = await supabase
+              .from('profiles')
+              .select('*')
+              .eq('id', row.user_id)
+              .maybeSingle();
+            authorData = res.data;
+          } catch {
+            authorData = null;
+          }
 
           const incoming: Message = {
             id: row.id,

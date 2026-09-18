@@ -270,3 +270,13 @@ values
   ('technology', 'technology', 'Engineering, code, and architecture discussion', 'Tech and programming chat'),
   ('random', 'random', 'Casual discussions and off-topic topics', 'Non-work and miscellaneous conversation')
 on conflict (slug) do nothing;
+
+-- Explicit Table Grants for PostgREST Data API
+grant usage on schema public to anon, authenticated;
+grant all on all tables in schema public to authenticated;
+grant all on all sequences in schema public to authenticated;
+grant select on table public.channels to anon;
+grant select on table public.profiles to anon;
+
+-- Force PostgREST schema cache refresh
+notify pgrst, 'reload schema';

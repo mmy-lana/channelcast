@@ -1,5 +1,6 @@
 import { ref } from 'vue';
 import { supabase } from '../lib/supabaseClient';
+import { maskProfanity } from '../utils/text';
 import type { Database } from '../types/database';
 import type { Channel } from '../types';
 
@@ -145,12 +146,17 @@ export function useChannels() {
       return null;
     }
 
+    // SEC-01: mask profanity at the write boundary so the persisted row and
+    // any later render always carry the sanitized name/description.
+    const sanitizedName = maskProfanity(input.name.trim());
+    const sanitizedDesc = maskProfanity(input.description?.trim() ?? '');
+
     const { data, error } = await supabase
       .from('channels')
       .insert({
-        name: input.name.trim(),
+        name: sanitizedName,
         slug: input.slug.trim(),
-        description: input.description?.trim() ?? '',
+        description: sanitizedDesc,
         created_by: userData.user.id,
       })
       .select('*')
