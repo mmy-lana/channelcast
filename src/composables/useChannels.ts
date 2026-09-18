@@ -11,6 +11,16 @@ const channels = ref<Channel[]>([]);
 const isLoading = ref<boolean>(false);
 const channelsError = ref<string | null>(null);
 
+/**
+ * Tears down module-level channel state (STATE-01). Called on sign-out so
+ * account A's channels never leak into account B's session; keeps the
+ * singleton consistent without requiring a page reload.
+ */
+export function resetChannelsState(): void {
+  channels.value = [];
+  channelsError.value = null;
+}
+
 export function slugifyChannelName(name: string): string {
   return name
     .trim()

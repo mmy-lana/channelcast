@@ -1,6 +1,7 @@
 import { ref, computed, readonly } from 'vue';
 import type { User, Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabaseClient';
+import { resetChannelsState } from './useChannels';
 import type { Profile } from '../types';
 
 const currentUser = ref<User | null>(null);
@@ -99,7 +100,17 @@ export function useAuth() {
     const { error } = await supabase.auth.signOut();
     if (error) {
       authError.value = error.message;
+      return;
     }
+
+    // STATE-01: purge cross-account memory immediately — channels is a
+    // module-level singleton that would otherwise survive into the next
+    // account's session; clear session caches too (the onAuthStateChange
+    // callback also handles this, but never rely on its timing).
+    resetChannelsState();
+    currentSession.value = null;
+    currentUser.value = null;
+    currentProfile.value = null;
   }
 
   return {
