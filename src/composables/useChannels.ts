@@ -134,28 +134,31 @@ export function useChannels() {
       return null;
     }
 
+    // SEC-01: mask profanity at the write boundary so the persisted row and
+    // any later render always carry the sanitized name/description. The slug
+    // is sanitized the same way, then masked asterisks are folded to 'x' so
+    // the result still satisfies CHANNEL_SLUG_PATTERN.
+    const sanitizedName = maskProfanity(input.name.trim());
+    const sanitizedDesc = maskProfanity(input.description?.trim() ?? '');
+    const sanitizedSlug = maskProfanity(input.slug.trim()).replace(/\*/g, 'x');
+
     const { data: userData } = await supabase.auth.getUser();
     if (!userData.user) {
       channelsError.value = 'You must be signed in to create a channel.';
       return null;
     }
 
-    const available = await isSlugAvailable(input.slug.trim());
+    const available = await isSlugAvailable(sanitizedSlug);
     if (!available) {
       channelsError.value = 'A channel with that slug already exists.';
       return null;
     }
 
-    // SEC-01: mask profanity at the write boundary so the persisted row and
-    // any later render always carry the sanitized name/description.
-    const sanitizedName = maskProfanity(input.name.trim());
-    const sanitizedDesc = maskProfanity(input.description?.trim() ?? '');
-
     const { data, error } = await supabase
       .from('channels')
       .insert({
         name: sanitizedName,
-        slug: input.slug.trim(),
+        slug: sanitizedSlug,
         description: sanitizedDesc,
         created_by: userData.user.id,
       })

@@ -1,14 +1,5 @@
 <script setup lang="ts">
-/**
- * AuthView — sign in / sign up.
- *
- * Fully functional authentication shell: mode toggle, reactive fields with
- * per-field validation, Supabase password auth, accessible error rendering
- * (role="alert"), and auto-redirect that honors the `?redirect=` parameter
- * preserved by the router guard. Signup meta ships `username`/`display_name`
- * so the `handle_new_user()` trigger can provision the profile row.
- */
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { supabase } from '../lib/supabaseClient';
 import BaseButton from '../components/ui/BaseButton.vue';
@@ -16,7 +7,7 @@ import BaseInput from '../components/ui/BaseInput.vue';
 
 defineOptions({ name: 'AuthView' });
 
-type Mode = 'signin' | 'signup';
+type Mode = 'signin' | 'signup' | 'forgot' | 'reset';
 
 const route = useRoute();
 const router = useRouter();
@@ -24,6 +15,7 @@ const router = useRouter();
 const mode = ref<Mode>('signin');
 const email = ref('');
 const password = ref('');
+const newPassword = ref('');
 const username = ref('');
 const displayName = ref('');
 const guestNickname = ref('');
@@ -37,10 +29,17 @@ const infoMessage = ref<string | null>(null);
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USERNAME_PATTERN = /^[a-zA-Z0-9_]{3,30}$/;
-/** Guest nicknames are strictly alphanumeric, 2–15 characters. */
 const GUEST_NICKNAME_PATTERN = /^[a-zA-Z0-9]{2,15}$/;
 
+onMounted(() => {
+  if (route.query.mode === 'reset' || window.location.hash.includes('type=recovery')) {
+    mode.value = 'reset';
+  }
+});
+
 const isSignUp = computed(() => mode.value === 'signup');
+const isForgot = computed(() => mode.value === 'forgot');
+const isReset = computed(() => mode.value === 'reset');
 
 const emailError = computed(() => {
   const value = email.value.trim();
@@ -55,12 +54,18 @@ const passwordError = computed(() => {
   return null;
 });
 
+const newPasswordError = computed(() => {
+  if (!newPassword.value) return 'New password is required.';
+  if (newPassword.value.length < 6) return 'Password must be at least 6 characters.';
+  return null;
+});
+
 const usernameError = computed(() => {
   if (!isSignUp.value) return null;
   const value = username.value.trim();
   if (!value) return 'Username is required.';
   if (!USERNAME_PATTERN.test(value)) {
-    return '3–30 characters: letters, numbers, and underscores only.';
+    return '3-30 characters: letters, numbers, and underscores only.';
   }
   return null;
 });
@@ -77,12 +82,11 @@ const guestNicknameError = computed(() => {
   const value = guestNickname.value.trim();
   if (!value) return 'Guest nickname is required.';
   if (!GUEST_NICKNAME_PATTERN.test(value)) {
-    return '2–15 characters: letters and numbers only.';
+    return '2-15 characters: letters and numbers only.';
   }
   return null;
 });
 
-/** Same-origin relative paths only — mirrors the router's guard. */
 function resolveRedirect(): string {
   const raw = route.query.redirect;
   if (typeof raw === 'string' && raw.startsWith('/') && !raw.startsWith('//')) {
@@ -108,12 +112,57 @@ async function submit(): Promise<void> {
   infoMessage.value = null;
   showErrors.value = true;
 
+  if (isReset.value) {
+    if (newPasswordError.value) {
+      authError.value = newPasswordError.value;
+      return;
+    }
+    submitting.value = true;
+    try {
+      const { error } = await supabase.auth.updateUser({
+        password: newPassword.value,
+      });
+      if (error) {
+        authError.value = error.message;
+        return;
+      }
+      infoMessage.value = 'Password updated successfully. You can now sign in.';
+      mode.value = 'signin';
+      password.value = '';
+    } finally {
+      submitting.value = false;
+    }
+    return;
+  }
+
+  if (isForgot.value) {
+    if (emailError.value) {
+      authError.value = emailError.value;
+      return;
+    }
+    submitting.value = true;
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.value.trim(), {
+        redirectTo: `${window.location.origin}/auth?mode=reset`,
+      });
+      if (error) {
+        authError.value = error.message;
+        return;
+      }
+      infoMessage.value = 'Password reset instructions have been sent to your email.';
+    } finally {
+      submitting.value = false;
+    }
+    return;
+  }
+
   const firstError = [
     emailError.value,
     passwordError.value,
     usernameError.value,
     displayNameError.value,
   ].find((message) => message !== null);
+
   if (firstError) {
     authError.value = firstError;
     return;
@@ -127,7 +176,11 @@ async function submit(): Promise<void> {
         password: password.value,
       });
       if (error) {
-        authError.value = error.message;
+        if (error.message.toLowerCase().includes('invalid login credentials')) {
+          authError.value = 'Invalid email or password. If you have not created an account yet, click Sign Up above.';
+        } else {
+          authError.value = error.message;
+        }
         return;
       }
       if (data.session) {
@@ -140,26 +193,24 @@ async function submit(): Promise<void> {
       email: email.value.trim(),
       password: password.value,
       options: {
-        // Read by handle_new_user() in the initial_schema migration to
-        // provision public.profiles on auth.users insert.
         data: {
           username: username.value.trim(),
           display_name: displayName.value.trim(),
         },
       },
     });
+
     if (error) {
       authError.value = error.message;
       return;
     }
+
     if (data.session) {
       redirectAfterAuth();
       return;
     }
-    // No session ⇒ email confirmation is enabled; the profile trigger fires
-    // on confirmation, after which the user signs in normally.
-    infoMessage.value =
-      'Check your inbox to confirm your email address, then sign in.';
+
+    infoMessage.value = 'Account created. Check your inbox to confirm your email, or sign in if confirmation is disabled.';
     mode.value = 'signin';
     showErrors.value = false;
   } finally {
@@ -167,13 +218,6 @@ async function submit(): Promise<void> {
   }
 }
 
-/**
- * Anonymous sign-in: creates a session with a formatted guest identity via
- * supabase.auth.signInAnonymously. The profiles row is provisioned by the
- * handle_new_user() trigger from the username/display_name metadata (and
- * self-healed client-side by useAuth.fetchProfile if that ever races or
- * fails). Redirects through resolveRedirect() on session creation.
- */
 async function submitGuest(): Promise<void> {
   authError.value = null;
   infoMessage.value = null;
@@ -190,6 +234,7 @@ async function submitGuest(): Promise<void> {
     const rand4 = Math.floor(1000 + Math.random() * 9000);
     const guestUsername = `guest_${nickname}#${rand4}`;
 
+    // Attempt 1: Native Supabase Anonymous Sign-In
     const { data, error } = await supabase.auth.signInAnonymously({
       options: {
         data: {
@@ -199,11 +244,49 @@ async function submitGuest(): Promise<void> {
         },
       },
     });
-    if (error) {
-      authError.value = error.message;
+
+    if (!error && data.session) {
+      redirectAfterAuth();
       return;
     }
-    if (data.session) {
+
+    // Attempt 2: Automated fallback if Anonymous auth is disabled in dashboard
+    const fallbackEmail = `guest_${nickname.toLowerCase()}_${Date.now()}_${rand4}@channelcast.local`;
+    const fallbackPassword = `Guest_${crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2)}!A1`;
+
+    const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
+      email: fallbackEmail,
+      password: fallbackPassword,
+      options: {
+        data: {
+          username: guestUsername,
+          display_name: nickname,
+          is_guest: true,
+        },
+      },
+    });
+
+    if (signUpError) {
+      authError.value = signUpError.message;
+      return;
+    }
+
+    if (signUpData.session) {
+      redirectAfterAuth();
+      return;
+    }
+
+    const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
+      email: fallbackEmail,
+      password: fallbackPassword,
+    });
+
+    if (signInError) {
+      authError.value = signInError.message;
+      return;
+    }
+
+    if (signInData.session) {
       redirectAfterAuth();
     }
   } finally {
@@ -214,48 +297,32 @@ async function submitGuest(): Promise<void> {
 
 <template>
   <div class="flex min-h-screen items-center justify-center bg-chat-rail p-4">
-    <div
-      class="w-full max-w-md rounded-chat-xl border border-chat-border bg-chat-elevated p-8 shadow-chat-lg"
-    >
+    <div class="w-full max-w-md rounded-chat-xl border border-chat-border bg-chat-elevated p-8 shadow-chat-lg">
       <div class="text-center">
-        <div
-          class="mx-auto flex h-14 w-14 items-center justify-center rounded-chat-xl bg-chat-brand shadow-chat-lg"
-          aria-hidden="true"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            class="h-7 w-7 text-white"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
+        <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-chat-xl bg-chat-brand shadow-chat-lg" aria-hidden="true">
+          <svg viewBox="0 0 24 24" class="h-7 w-7 text-white" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
           </svg>
         </div>
         <h1 class="mt-4 text-2xl font-bold text-chat-primary select-none">
-          {{ isSignUp ? 'Create your account' : 'Welcome back' }}
+          <template v-if="isReset">Reset your password</template>
+          <template v-else-if="isForgot">Recover account</template>
+          <template v-else-if="isSignUp">Create your account</template>
+          <template v-else>Welcome back</template>
         </h1>
         <p class="mt-1 text-sm text-chat-secondary">
-          Real-time public channel chat
+          <template v-if="isReset">Enter your new password below.</template>
+          <template v-else-if="isForgot">We will send you a password reset link.</template>
+          <template v-else>Real-time public channel chat</template>
         </p>
       </div>
 
-      <!-- Mode toggle -->
-      <div
-        class="mt-6 grid grid-cols-2 gap-1 rounded-chat-md bg-chat-input p-1"
-        role="group"
-        aria-label="Authentication mode"
-      >
+      <!-- Mode toggle (hidden in forgot and reset modes) -->
+      <div v-if="!isForgot && !isReset" class="mt-6 grid grid-cols-2 gap-1 rounded-chat-md bg-chat-input p-1" role="group" aria-label="Authentication mode">
         <button
           type="button"
           class="h-9 rounded-chat-sm text-sm font-medium transition-colors duration-chat-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-chat-border-focus"
-          :class="
-            !isSignUp
-              ? 'bg-chat-active text-chat-primary'
-              : 'text-chat-secondary hover:text-chat-primary'
-          "
+          :class="!isSignUp ? 'bg-chat-active text-chat-primary' : 'text-chat-secondary hover:text-chat-primary'"
           :aria-pressed="!isSignUp ? 'true' : 'false'"
           @click="switchMode('signin')"
         >
@@ -264,11 +331,7 @@ async function submitGuest(): Promise<void> {
         <button
           type="button"
           class="h-9 rounded-chat-sm text-sm font-medium transition-colors duration-chat-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-chat-border-focus"
-          :class="
-            isSignUp
-              ? 'bg-chat-active text-chat-primary'
-              : 'text-chat-secondary hover:text-chat-primary'
-          "
+          :class="isSignUp ? 'bg-chat-active text-chat-primary' : 'text-chat-secondary hover:text-chat-primary'"
           :aria-pressed="isSignUp ? 'true' : 'false'"
           @click="switchMode('signup')"
         >
@@ -277,95 +340,135 @@ async function submitGuest(): Promise<void> {
       </div>
 
       <form class="mt-6 flex flex-col gap-4" novalidate @submit.prevent="submit">
-        <!-- Error / status surfaces -->
-        <div
-          v-if="authError"
-          role="alert"
-          class="rounded-chat-md border border-chat-danger/50 bg-chat-danger/10 px-3 py-2.5 text-sm text-chat-danger"
-        >
+        <div v-if="authError" role="alert" class="rounded-chat-md border border-chat-danger/50 bg-chat-danger/10 px-3 py-2.5 text-sm text-chat-danger">
           {{ authError }}
         </div>
-        <div
-          v-if="infoMessage"
-          role="status"
-          class="rounded-chat-md border border-chat-info/40 bg-chat-info/10 px-3 py-2.5 text-sm text-chat-info"
-        >
+        <div v-if="infoMessage" role="status" class="rounded-chat-md border border-chat-info/40 bg-chat-info/10 px-3 py-2.5 text-sm text-chat-info">
           {{ infoMessage }}
         </div>
 
-        <BaseInput
-          v-model="email"
-          id="auth-email"
-          label="Email"
-          name="email"
-          type="email"
-          autocomplete="email"
-          inputmode="email"
-          placeholder="you@example.com"
-          required
-          :error="showErrors ? emailError : null"
-          @enter="submit"
-        />
-
-        <BaseInput
-          v-model="password"
-          id="auth-password"
-          label="Password"
-          name="password"
-          type="password"
-          :autocomplete="isSignUp ? 'new-password' : 'current-password'"
-          placeholder="••••••••"
-          required
-          :error="showErrors ? passwordError : null"
-          @enter="submit"
-        />
-
-        <template v-if="isSignUp">
+        <!-- Reset Password Mode -->
+        <template v-if="isReset">
           <BaseInput
-            v-model="username"
-            id="auth-username"
-            label="Username"
-            name="username"
-            type="text"
-            autocomplete="username"
-            :maxlength="30"
-            placeholder="e.g. cool_wizard"
+            v-model="newPassword"
+            id="auth-new-password"
+            label="New password"
+            name="newPassword"
+            type="password"
+            placeholder="Enter at least 6 characters"
             required
-            hint="3–30 characters; letters, numbers, underscores."
-            :error="showErrors ? usernameError : null"
+            :error="showErrors ? newPasswordError : null"
+            @enter="submit"
           />
-          <BaseInput
-            v-model="displayName"
-            id="auth-display-name"
-            label="Display name"
-            name="displayName"
-            type="text"
-            autocomplete="name"
-            :maxlength="50"
-            placeholder="How others see you"
-            required
-            :error="showErrors ? displayNameError : null"
-          />
+          <BaseButton type="submit" variant="primary" size="lg" full-width :loading="submitting">
+            Save new password
+          </BaseButton>
         </template>
 
-        <BaseButton
-          type="submit"
-          variant="primary"
-          size="lg"
-          full-width
-          :loading="submitting"
-        >
-          {{ isSignUp ? 'Create account' : 'Sign in' }}
-        </BaseButton>
+        <!-- Forgot Password Mode -->
+        <template v-else-if="isForgot">
+          <BaseInput
+            v-model="email"
+            id="auth-email-forgot"
+            label="Email"
+            name="email"
+            type="email"
+            placeholder="you@example.com"
+            required
+            :error="showErrors ? emailError : null"
+            @enter="submit"
+          />
+          <BaseButton type="submit" variant="primary" size="lg" full-width :loading="submitting">
+            Send reset instructions
+          </BaseButton>
+          <div class="text-center">
+            <button
+              type="button"
+              class="text-xs font-medium text-chat-info hover:underline"
+              @click="switchMode('signin')"
+            >
+              Back to sign in
+            </button>
+          </div>
+        </template>
+
+        <!-- Normal Sign In / Sign Up -->
+        <template v-else>
+          <BaseInput
+            v-model="email"
+            id="auth-email"
+            label="Email"
+            name="email"
+            type="email"
+            autocomplete="email"
+            inputmode="email"
+            placeholder="you@example.com"
+            required
+            :error="showErrors ? emailError : null"
+            @enter="submit"
+          />
+
+          <div>
+            <BaseInput
+              v-model="password"
+              id="auth-password"
+              label="Password"
+              name="password"
+              type="password"
+              :autocomplete="isSignUp ? 'new-password' : 'current-password'"
+              placeholder="Enter password"
+              required
+              :error="showErrors ? passwordError : null"
+              @enter="submit"
+            />
+            <div v-if="!isSignUp" class="mt-1 text-right">
+              <button
+                type="button"
+                class="text-xs font-medium text-chat-info hover:underline"
+                @click="switchMode('forgot')"
+              >
+                Forgot password?
+              </button>
+            </div>
+          </div>
+
+          <template v-if="isSignUp">
+            <BaseInput
+              v-model="username"
+              id="auth-username"
+              label="Username"
+              name="username"
+              type="text"
+              autocomplete="username"
+              :maxlength="30"
+              placeholder="cool_wizard"
+              required
+              hint="3-30 characters; letters, numbers, underscores."
+              :error="showErrors ? usernameError : null"
+            />
+            <BaseInput
+              v-model="displayName"
+              id="auth-display-name"
+              label="Display name"
+              name="displayName"
+              type="text"
+              autocomplete="name"
+              :maxlength="50"
+              placeholder="How others see you"
+              required
+              :error="showErrors ? displayNameError : null"
+            />
+          </template>
+
+          <BaseButton type="submit" variant="primary" size="lg" full-width :loading="submitting">
+            {{ isSignUp ? 'Create account' : 'Sign in' }}
+          </BaseButton>
+        </template>
       </form>
 
-      <!-- Guest access -->
-      <div class="mt-6">
-        <div
-          class="flex items-center gap-3"
-          role="separator"
-          aria-orientation="horizontal"
-        >
+      <!-- Guest access (hidden in reset/forgot) -->
+      <div v-if="!isForgot && !isReset" class="mt-6">
+        <div class="flex items-center gap-3" role="separator" aria-orientation="horizontal">
           <span class="h-px flex-1 bg-chat-border" aria-hidden="true"></span>
           <span class="select-none text-xs uppercase tracking-wide text-chat-muted">or</span>
           <span class="h-px flex-1 bg-chat-border" aria-hidden="true"></span>
@@ -382,27 +485,20 @@ async function submitGuest(): Promise<void> {
             placeholder="e.g. Nova"
             autocomplete="nickname"
             required
-            hint="2–15 characters; letters and numbers only."
+            hint="2-15 characters; letters and numbers only."
             :error="guestShowErrors ? guestNicknameError : null"
             @enter="submitGuest"
           />
-          <BaseButton
-            type="submit"
-            variant="secondary"
-            size="lg"
-            full-width
-            :loading="guestSubmitting"
-          >
+          <BaseButton type="submit" variant="secondary" size="lg" full-width :loading="guestSubmitting">
             Continue as Guest
           </BaseButton>
           <p class="text-xs leading-snug text-chat-secondary">
-            No email or password needed. You can join a channel instantly with
-            a temporary guest identity.
+            No email or password needed. You can join a channel instantly with a temporary guest identity.
           </p>
         </form>
       </div>
 
-      <p class="mt-5 text-center text-sm text-chat-secondary">
+      <p v-if="!isForgot && !isReset" class="mt-5 text-center text-sm text-chat-secondary">
         {{ isSignUp ? 'Already have an account?' : 'New to Channelcast?' }}
         <button
           type="button"
