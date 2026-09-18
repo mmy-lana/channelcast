@@ -112,8 +112,11 @@ async function handleRetryConnection(): Promise<void> {
   }
 }
 
-onMounted(() => {
-  void auth.initializeAuth();
+onMounted(async () => {
+  await auth.initializeAuth();
+  if (auth.isAuthenticated.value) {
+    void channelsApi.fetchChannels();
+  }
 });
 
 /** Load the channel list once the session is ready. */
@@ -122,6 +125,7 @@ watch(
   (authenticated) => {
     if (authenticated) void channelsApi.fetchChannels();
   },
+  { immediate: true },
 );
 
 /** Resolve the channel for the current route (list lookup, then by-slug fetch). */
@@ -145,6 +149,7 @@ watch(
     currentChannelFallback.value = channel;
     notFound.value = !currentChannel.value;
   },
+  { immediate: true },
 );
 
 /** Attach/detach realtime + history per channel/user. */
