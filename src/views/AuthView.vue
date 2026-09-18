@@ -27,9 +27,11 @@ const guestShowErrors = ref(false);
 const authError = ref<string | null>(null);
 const infoMessage = ref<string | null>(null);
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_PATTERN = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.[a-zA-Z]{2,}$/;
 const USERNAME_PATTERN = /^[a-zA-Z0-9_]{3,30}$/;
 const GUEST_NICKNAME_PATTERN = /^[a-zA-Z0-9]{2,15}$/;
+
+const alertRef = ref<HTMLElement | null>(null);
 
 onMounted(async () => {
   const hasRecoveryHash = window.location.hash.includes('type=recovery');
@@ -350,7 +352,13 @@ async function submitGuest(): Promise<void> {
       </div>
 
       <form class="mt-6 flex flex-col gap-4" novalidate @submit.prevent="submit">
-        <div v-if="authError" role="alert" class="rounded-chat-md border border-chat-danger/50 bg-chat-danger/10 px-3 py-2.5 text-sm text-chat-danger">
+        <div
+          v-if="authError"
+          ref="alertRef"
+          tabindex="-1"
+          role="alert"
+          class="rounded-chat-md border border-chat-danger/50 bg-chat-danger/10 px-3 py-2.5 text-sm text-chat-danger focus:outline-none focus:ring-2 focus:ring-chat-danger"
+        >
           {{ authError }}
         </div>
         <div v-if="infoMessage" role="status" class="rounded-chat-md border border-chat-info/40 bg-chat-info/10 px-3 py-2.5 text-sm text-chat-info">

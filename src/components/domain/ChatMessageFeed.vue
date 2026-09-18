@@ -57,6 +57,7 @@ const flashMessageId = ref<string | null>(null);
 let flashTimer: number | undefined;
 let olderScrollHeight = 0;
 let intersectionObserver: IntersectionObserver | null = null;
+const liveAnnouncement = ref('');
 
 const canLoadOlder = computed(
   () => props.hasMore && !props.isLoadingOlder && !props.isLoadingInitial,
@@ -115,7 +116,12 @@ function scrollToMessage(messageId: string): void {
 
 watch(
   () => props.messages.length,
-  () => {
+  (newCount, oldCount) => {
+    if (newCount > oldCount && props.messages.length > 0) {
+      const latest = props.messages[props.messages.length - 1];
+      liveAnnouncement.value = `New message from ${latest.author.displayName}: ${latest.content.slice(0, 100)}`;
+    }
+
     const el = scroller();
     if (!el) return;
     void nextTick(() => {
@@ -160,6 +166,11 @@ defineExpose({ scrollToMessage });
     class="min-h-0 flex-1 overflow-y-auto overscroll-contain"
     @scroll.passive="onScroll"
   >
+    <!-- Screen reader live announcement log -->
+    <div class="sr-only" role="log" aria-live="polite" aria-atomic="false">
+      <span v-if="liveAnnouncement">{{ liveAnnouncement }}</span>
+    </div>
+
     <!-- Older-messages sentinel -->
     <div ref="sentinelRef" class="flex h-8 shrink-0 items-center justify-center" aria-hidden="true">
       <template v-if="isLoadingOlder">
