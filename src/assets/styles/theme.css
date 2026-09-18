@@ -1,0 +1,16 @@
+:root {
+  --color-chat-canvas: #313338;
+  --color-chat-sidebar: #2b2d31;
+  --color-chat-rail: #1e1f22;
+  --color-chat-hover: #35373c;
+  --color-chat-active: #3f4147;
+  --color-chat-border: #232428;
+  --color-chat-blurple: #5865f2;
+  --color-chat-blurple-hover: #4752c4;
+  --color-chat-danger: #f23f43;
+  --color-chat-success: #23a55a;
+  --color-chat-warning: #f0b232;
+  --color-text-primary: #f2f3f5;
+  --color-text-secondary: #949ba4;
+  --color-text-muted: #6d6f78;
+}
