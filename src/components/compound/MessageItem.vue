@@ -97,7 +97,10 @@ const syncStatusMeta = computed(() => {
     <!-- Body -->
     <div class="min-w-0 flex-1">
       <!-- Header / sync -->
-      <div class="flex items-baseline gap-2">
+      <!-- pr-12 reserves the 44px action trigger (absolute right-3 top-2) on
+           mobile so author name / timestamp never underlap it; md:pr-0
+           restores the full width on desktop. -->
+      <div class="flex items-baseline gap-2 pr-12 md:pr-0">
         <template v-if="showAuthor">
           <span class="text-sm font-semibold text-chat-primary select-none">
             {{ message.author.displayName }}

@@ -11,7 +11,7 @@
  * Copy is handled internally with a clipboard fallback and transient
  * "Copied" feedback; everything else is delegated via events.
  */
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 const props = withDefaults(
   defineProps<{
@@ -107,6 +107,53 @@ function onWindowKeydown(event: KeyboardEvent): void {
     closeSheet();
   }
 }
+
+/** Standard focusable-element selector (A11Y-01 focus containment). */
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'textarea:not([disabled])',
+  'input:not([disabled])',
+  'select:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(',');
+
+/**
+ * Traps Tab/Shift+Tab inside the open bottom sheet: focus cycles between
+ * the first and last focusable element so keyboard / assistive-technology
+ * users can never tab out to the background DOM behind the modal overlay.
+ */
+function onSheetKeydown(event: KeyboardEvent): void {
+  if (event.key !== 'Tab') return;
+  const panel = sheetPanelRef.value;
+  if (!panel) return;
+
+  const focusables = Array.from(
+    panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+  ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+
+  if (focusables.length === 0) {
+    event.preventDefault();
+    panel.focus();
+    return;
+  }
+
+  const first = focusables[0];
+  const last = focusables[focusables.length - 1];
+  const active = document.activeElement;
+
+  if (event.shiftKey && (active === first || active === panel)) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && active === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onWindowKeydown);
+});
 
 watch(sheetOpen, (isOpen) => {
   if (!isOpen) {
@@ -257,6 +304,7 @@ onBeforeUnmount(() => {
           aria-modal="true"
           :aria-label="actionLabel"
           tabindex="-1"
+          @keydown="onSheetKeydown"
         >
           <div class="flex items-center justify-between px-5 pt-4 pb-2">
             <h3 class="text-sm font-semibold text-chat-primary">Message actions</h3>
@@ -294,7 +342,18 @@ onBeforeUnmount(() => {
               @click="action.run(); closeSheet();"
             >
               <span class="flex items-center justify-center" aria-hidden="true">
-                {{ action.key === 'copy' && copyState === 'copied' ? '✓' : '' }}
+                <svg
+                  v-if="action.key === 'copy' && copyState === 'copied'"
+                  viewBox="0 0 24 24"
+                  class="h-4 w-4 text-chat-success"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="m5 13 4 4L19 7" />
+                </svg>
               </span>
               {{ action.label }}
             </button>
