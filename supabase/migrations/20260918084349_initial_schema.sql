@@ -31,7 +31,9 @@ create table public.profiles (
   status_message text default '',
   created_at timestamptz default timezone('utc'::text, now()) not null,
   updated_at timestamptz default timezone('utc'::text, now()) not null,
-  constraint username_len check (char_length(username) >= 3 and char_length(username) <= 30),
+  -- Guest usernames ("guest_<nick>#<rand>") are generated client-side for
+  -- anonymous sign-ins, so the length bound must tolerate up to 30 chars.
+  constraint username_len check (char_length(username) between 1 and 30),
   constraint display_name_len check (char_length(display_name) >= 1 and char_length(display_name) <= 50)
 );
 
@@ -46,7 +48,12 @@ declare
   raw_username text;
   raw_display_name text;
 begin
-  raw_username := coalesce(new.raw_user_meta_data->>'username', 'user_' || substr(new.id::text, 1, 8));
+  -- Anonymous sign-ins may omit username metadata; fall back to a
+  -- distinctive guest handle that satisfies username_len.
+  raw_username := coalesce(
+    new.raw_user_meta_data->>'username',
+    'guest_' || substr(new.id::text, 1, 6) || '#' || floor(1000 + random() * 9000)::text
+  );
   raw_display_name := coalesce(new.raw_user_meta_data->>'display_name', raw_username);
 
   insert into public.profiles (id, username, display_name, avatar_url)
@@ -255,3 +262,11 @@ alter table public.reactions replica identity full;
 
 alter publication supabase_realtime add table public.messages;
 alter publication supabase_realtime add table public.reactions;
+
+-- Seed default public channels (idempotent: skip rows whose slug exists)
+insert into public.channels (slug, name, description, topic)
+values
+  ('general', 'general', 'General community conversation', 'Welcome to Channelcast!'),
+  ('technology', 'technology', 'Engineering, code, and architecture discussion', 'Tech and programming chat'),
+  ('random', 'random', 'Casual discussions and off-topic topics', 'Non-work and miscellaneous conversation')
+on conflict (slug) do nothing;
