@@ -37,6 +37,8 @@ const props = withDefaults(
     readonly?: boolean;
     spellcheck?: boolean;
     autoFocus?: boolean;
+    /** Landmark label for the native control (wrapper roots block fallthrough). */
+    ariaLabel?: string;
   }>(),
   {
     id: undefined,
@@ -55,6 +57,7 @@ const props = withDefaults(
     readonly: false,
     spellcheck: false,
     autoFocus: false,
+    ariaLabel: undefined,
   },
 );
 
@@ -104,6 +107,7 @@ function onKeydown(event: KeyboardEvent): void {
       :readonly="readonly"
       :spellcheck="spellcheck"
       :autofocus="autoFocus"
+      :aria-label="ariaLabel"
       :aria-invalid="error ? 'true' : undefined"
       :aria-describedby="descriptionId"
       :class="[

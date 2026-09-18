@@ -29,6 +29,8 @@ const props = withDefaults(
     maxAutoGrowClass?: string;
     spellcheck?: boolean;
     autoFocus?: boolean;
+    /** Landmark label for the native control (wrapper roots block fallthrough). */
+    ariaLabel?: string;
   }>(),
   {
     id: undefined,
@@ -47,6 +49,7 @@ const props = withDefaults(
     maxAutoGrowClass: 'max-h-64',
     spellcheck: false,
     autoFocus: false,
+    ariaLabel: undefined,
   },
 );
 
@@ -111,6 +114,7 @@ onMounted(resize);
       :readonly="readonly"
       :spellcheck="spellcheck"
       :autofocus="autoFocus"
+      :aria-label="ariaLabel"
       :aria-invalid="error ? 'true' : undefined"
       :aria-describedby="descriptionId"
       ref="textareaRef"
