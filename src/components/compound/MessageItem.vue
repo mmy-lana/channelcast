@@ -201,16 +201,19 @@ const syncStatusMeta = computed(() => {
     </div>
 
     <!-- Action surface -->
-    <MessageActionMenu
+    <div
       v-if="!disableActions && message.syncStatus !== 'pending' && message.syncStatus !== 'failed'"
-      :message-preview="message.content"
-      :can-edit="canEdit"
-      :can-delete="canDelete"
       class="absolute right-3 top-2 z-[var(--z-chat-sticky)]"
-      @reply="emit('reply')"
-      @react="emit('react')"
-      @edit="emit('edit')"
-      @delete="emit('delete')"
-    />
+    >
+      <MessageActionMenu
+        :message-preview="message.content"
+        :can-edit="canEdit"
+        :can-delete="canDelete"
+        @reply="emit('reply')"
+        @react="emit('react')"
+        @edit="emit('edit')"
+        @delete="emit('delete')"
+      />
+    </div>
   </article>
 </template>

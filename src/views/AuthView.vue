@@ -253,7 +253,6 @@ async function submitGuest(): Promise<void> {
     const rand4 = Math.floor(1000 + Math.random() * 9000);
     const guestUsername = `guest_${nickname}#${rand4}`;
 
-    // Attempt 1: Native Supabase Anonymous Sign-In
     const { data, error } = await supabase.auth.signInAnonymously({
       options: {
         data: {
@@ -264,49 +263,16 @@ async function submitGuest(): Promise<void> {
       },
     });
 
-    if (!error && data.session) {
-      redirectAfterAuth();
+    if (error) {
+      if (error.message.toLowerCase().includes('anonymous sign-ins are disabled') || error.status === 422) {
+        authError.value = 'Anonymous sign-ins are disabled in your Supabase project. In your Supabase Dashboard, go to Authentication > Sign In / Up and enable "Anonymous sign-ins".';
+      } else {
+        authError.value = error.message;
+      }
       return;
     }
 
-    // Attempt 2: Automated fallback if Anonymous auth is disabled in dashboard
-    const cleanNick = nickname.toLowerCase().replace(/[^a-z0-9]/g, '');
-    const fallbackEmail = `guest_${cleanNick}_${Date.now()}_${rand4}@channelcast.io`;
-    const fallbackPassword = `Guest_${crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2)}!A1`;
-
-    const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
-      email: fallbackEmail,
-      password: fallbackPassword,
-      options: {
-        data: {
-          username: guestUsername,
-          display_name: nickname,
-          is_guest: true,
-        },
-      },
-    });
-
-    if (signUpError) {
-      authError.value = signUpError.message;
-      return;
-    }
-
-    if (signUpData.session) {
-      redirectAfterAuth();
-      return;
-    }
-
-    const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
-      email: fallbackEmail,
-      password: fallbackPassword,
-    });
-
-    if (signInError) {
-      authError.value = signInError.message;
-      return;
-    }
-
-    if (signInData.session) {
+    if (data.session) {
       redirectAfterAuth();
     }
   } finally {
