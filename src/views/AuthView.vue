@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { supabase } from '../lib/supabaseClient';
 import BaseButton from '../components/ui/BaseButton.vue';
@@ -32,6 +32,14 @@ const USERNAME_PATTERN = /^[a-zA-Z0-9_]{3,30}$/;
 const GUEST_NICKNAME_PATTERN = /^[a-zA-Z0-9]{2,15}$/;
 
 const alertRef = ref<HTMLElement | null>(null);
+
+watch(authError, (val) => {
+  if (val) {
+    void nextTick(() => {
+      alertRef.value?.focus();
+    });
+  }
+});
 
 onMounted(async () => {
   const hasRecoveryHash = window.location.hash.includes('type=recovery');
