@@ -31,9 +31,18 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USERNAME_PATTERN = /^[a-zA-Z0-9_]{3,30}$/;
 const GUEST_NICKNAME_PATTERN = /^[a-zA-Z0-9]{2,15}$/;
 
-onMounted(() => {
-  if (route.query.mode === 'reset' || window.location.hash.includes('type=recovery')) {
-    mode.value = 'reset';
+onMounted(async () => {
+  const hasRecoveryHash = window.location.hash.includes('type=recovery');
+  const isResetQuery = route.query.mode === 'reset';
+
+  if (hasRecoveryHash || isResetQuery) {
+    const { data } = await supabase.auth.getSession();
+    if (hasRecoveryHash || data.session) {
+      mode.value = 'reset';
+    } else {
+      mode.value = 'signin';
+      authError.value = 'Password reset session is missing or expired. Please request a new link.';
+    }
   }
 });
 

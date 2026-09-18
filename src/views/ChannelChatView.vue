@@ -89,6 +89,29 @@ const channelCreator = ref<Profile | null>(null);
 // Channel + session orchestration
 // ---------------------------------------------------------------------------
 
+const isRetrying = ref(false);
+const retryCooldown = ref(0);
+let retryTimer: number | undefined;
+
+async function handleRetryConnection(): Promise<void> {
+  if (isRetrying.value || retryCooldown.value > 0) return;
+  isRetrying.value = true;
+  try {
+    await auth.initializeAuth();
+  } finally {
+    isRetrying.value = false;
+    retryCooldown.value = 3;
+    if (retryTimer !== undefined) window.clearInterval(retryTimer);
+    retryTimer = window.setInterval(() => {
+      retryCooldown.value -= 1;
+      if (retryCooldown.value <= 0) {
+        window.clearInterval(retryTimer);
+        retryTimer = undefined;
+      }
+    }, 1000);
+  }
+}
+
 onMounted(() => {
   void auth.initializeAuth();
 });
@@ -165,6 +188,7 @@ watch(
 );
 
 onBeforeUnmount(() => {
+  if (retryTimer !== undefined) window.clearInterval(retryTimer);
   chat.teardownRealtime();
   presence.leave();
   typing.teardown();
@@ -286,12 +310,23 @@ function onTyping(isTyping: boolean): void {
         </svg>
       </div>
       <h1 class="text-xl font-bold text-chat-primary select-none">Database Connection Error</h1>
-      <p class="max-w-md text-sm text-chat-secondary">
-        {{ auth.error.value || 'Could not load your profile from Supabase. Please ensure all database migrations are applied in your Supabase SQL Editor.' }}
-      </p>
+      <div class="max-w-md space-y-2 text-sm text-chat-secondary">
+        <p>{{ auth.error.value || 'Could not load your profile from Supabase.' }}</p>
+        <div class="rounded-chat-md border border-chat-border bg-chat-elevated p-3 text-left font-mono text-xs text-chat-muted">
+          <p class="font-semibold text-chat-primary font-sans mb-1">Required Resolution:</p>
+          <p>1. Open your Supabase Dashboard.</p>
+          <p>2. Navigate to SQL Editor.</p>
+          <p>3. Run supabase/migrations/20260918084349_initial_schema.sql</p>
+        </div>
+      </div>
       <div class="flex gap-3 mt-2">
-        <BaseButton variant="secondary" @click="auth.initializeAuth()">
-          Retry Connection
+        <BaseButton
+          variant="secondary"
+          :loading="isRetrying"
+          :disabled="retryCooldown > 0"
+          @click="handleRetryConnection"
+        >
+          {{ retryCooldown > 0 ? `Wait (${retryCooldown}s)` : 'Retry Connection' }}
         </BaseButton>
         <BaseButton variant="danger" @click="logout()">
           Sign Out
