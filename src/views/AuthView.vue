@@ -26,14 +26,19 @@ const email = ref('');
 const password = ref('');
 const username = ref('');
 const displayName = ref('');
+const guestNickname = ref('');
 
 const submitting = ref(false);
 const showErrors = ref(false);
+const guestSubmitting = ref(false);
+const guestShowErrors = ref(false);
 const authError = ref<string | null>(null);
 const infoMessage = ref<string | null>(null);
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USERNAME_PATTERN = /^[a-zA-Z0-9_]{3,30}$/;
+/** Guest nicknames are strictly alphanumeric, 2–15 characters. */
+const GUEST_NICKNAME_PATTERN = /^[a-zA-Z0-9]{2,15}$/;
 
 const isSignUp = computed(() => mode.value === 'signup');
 
@@ -68,6 +73,15 @@ const displayNameError = computed(() => {
   return null;
 });
 
+const guestNicknameError = computed(() => {
+  const value = guestNickname.value.trim();
+  if (!value) return 'Guest nickname is required.';
+  if (!GUEST_NICKNAME_PATTERN.test(value)) {
+    return '2–15 characters: letters and numbers only.';
+  }
+  return null;
+});
+
 /** Same-origin relative paths only — mirrors the router's guard. */
 function resolveRedirect(): string {
   const raw = route.query.redirect;
@@ -82,6 +96,7 @@ function switchMode(next: Mode): void {
   authError.value = null;
   infoMessage.value = null;
   showErrors.value = false;
+  guestShowErrors.value = false;
 }
 
 function redirectAfterAuth(): void {
@@ -149,6 +164,50 @@ async function submit(): Promise<void> {
     showErrors.value = false;
   } finally {
     submitting.value = false;
+  }
+}
+
+/**
+ * Anonymous sign-in: creates a session with a formatted guest identity via
+ * supabase.auth.signInAnonymously. The profiles row is provisioned by the
+ * handle_new_user() trigger from the username/display_name metadata (and
+ * self-healed client-side by useAuth.fetchProfile if that ever races or
+ * fails). Redirects through resolveRedirect() on session creation.
+ */
+async function submitGuest(): Promise<void> {
+  authError.value = null;
+  infoMessage.value = null;
+  guestShowErrors.value = true;
+
+  const nickname = guestNickname.value.trim();
+  if (!GUEST_NICKNAME_PATTERN.test(nickname)) {
+    authError.value = guestNicknameError.value ?? 'Invalid guest nickname.';
+    return;
+  }
+
+  guestSubmitting.value = true;
+  try {
+    const rand4 = Math.floor(1000 + Math.random() * 9000);
+    const guestUsername = `guest_${nickname}#${rand4}`;
+
+    const { data, error } = await supabase.auth.signInAnonymously({
+      options: {
+        data: {
+          username: guestUsername,
+          display_name: nickname,
+          is_guest: true,
+        },
+      },
+    });
+    if (error) {
+      authError.value = error.message;
+      return;
+    }
+    if (data.session) {
+      redirectAfterAuth();
+    }
+  } finally {
+    guestSubmitting.value = false;
   }
 }
 </script>
@@ -299,6 +358,49 @@ async function submit(): Promise<void> {
           {{ isSignUp ? 'Create account' : 'Sign in' }}
         </BaseButton>
       </form>
+
+      <!-- Guest access -->
+      <div class="mt-6">
+        <div
+          class="flex items-center gap-3"
+          role="separator"
+          aria-orientation="horizontal"
+        >
+          <span class="h-px flex-1 bg-chat-border" aria-hidden="true"></span>
+          <span class="select-none text-xs uppercase tracking-wide text-chat-muted">or</span>
+          <span class="h-px flex-1 bg-chat-border" aria-hidden="true"></span>
+        </div>
+
+        <form class="mt-6 flex flex-col gap-4" novalidate @submit.prevent="submitGuest">
+          <BaseInput
+            v-model="guestNickname"
+            id="auth-guest-nickname"
+            label="Guest nickname"
+            name="guestNickname"
+            type="text"
+            :maxlength="15"
+            placeholder="e.g. Nova"
+            autocomplete="nickname"
+            required
+            hint="2–15 characters; letters and numbers only."
+            :error="guestShowErrors ? guestNicknameError : null"
+            @enter="submitGuest"
+          />
+          <BaseButton
+            type="submit"
+            variant="secondary"
+            size="lg"
+            full-width
+            :loading="guestSubmitting"
+          >
+            Continue as Guest
+          </BaseButton>
+          <p class="text-xs leading-snug text-chat-secondary">
+            No email or password needed. You can join a channel instantly with
+            a temporary guest identity.
+          </p>
+        </form>
+      </div>
 
       <p class="mt-5 text-center text-sm text-chat-secondary">
         {{ isSignUp ? 'Already have an account?' : 'New to Channelcast?' }}
