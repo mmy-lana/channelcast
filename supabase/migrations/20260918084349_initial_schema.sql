@@ -1,0 +1,226 @@
+-- ============================================================================
+-- Initial schema: Real-time Chatroom (Public Channels)
+-- Phase 1.4 — PostgreSQL migration
+--
+-- Tables: profiles, channels, messages, reactions
+-- Triggers: auto updated_at, profile auto-provisioning, immutable messages
+-- RPC: toggle_reaction (atomic, TOCTOU-free)
+-- Row Level Security: enabled with authenticated-user policies
+-- Realtime: messages + reactions added to supabase_realtime publication
+-- ============================================================================
+
+-- Extensions
+create extension if not exists "pgcrypto";
+
+-- Function: automatic updated_at timestamp
+create or replace function public.handle_updated_at()
+returns trigger as $$
+begin
+  new.updated_at = timezone('utc'::text, now());
+  return new;
+end;
+$$ language plpgsql;
+
+-- Profiles table (synced from auth.users)
+create table public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  username text unique not null,
+  display_name text not null,
+  avatar_url text,
+  status_message text default '',
+  created_at timestamptz default timezone('utc'::text, now()) not null,
+  updated_at timestamptz default timezone('utc'::text, now()) not null,
+  constraint username_len check (char_length(username) >= 3 and char_length(username) <= 30),
+  constraint display_name_len check (char_length(display_name) >= 1 and char_length(display_name) <= 50)
+);
+
+create trigger set_profiles_updated_at
+  before update on public.profiles
+  for each row execute function public.handle_updated_at();
+
+-- Automatic profile creation on auth.users signup (search_path pinned)
+create or replace function public.handle_new_user()
+returns trigger as $$
+declare
+  raw_username text;
+  raw_display_name text;
+begin
+  raw_username := coalesce(new.raw_user_meta_data->>'username', 'user_' || substr(new.id::text, 1, 8));
+  raw_display_name := coalesce(new.raw_user_meta_data->>'display_name', raw_username);
+
+  insert into public.profiles (id, username, display_name, avatar_url)
+  values (new.id, raw_username, raw_display_name, new.raw_user_meta_data->>'avatar_url');
+  return new;
+end;
+$$ language plpgsql security definer set search_path = public, pg_temp;
+
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- Channels table
+create table public.channels (
+  id uuid primary key default gen_random_uuid(),
+  slug text unique not null,
+  name text not null,
+  description text default '',
+  topic text default '',
+  is_archived boolean default false not null,
+  created_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz default timezone('utc'::text, now()) not null,
+  updated_at timestamptz default timezone('utc'::text, now()) not null,
+  constraint channel_name_len check (char_length(trim(name)) >= 2 and char_length(name) <= 80),
+  constraint channel_slug_len check (char_length(trim(slug)) >= 2 and char_length(slug) <= 80)
+);
+
+create trigger set_channels_updated_at
+  before update on public.channels
+  for each row execute function public.handle_updated_at();
+
+-- Messages table (unique client_nonce + denormalized reply_snapshot)
+create table public.messages (
+  id uuid primary key default gen_random_uuid(),
+  client_nonce text not null unique,
+  channel_id uuid references public.channels(id) on delete cascade not null,
+  user_id uuid references public.profiles(id) on delete cascade not null,
+  content text not null,
+  reply_to_id uuid references public.messages(id) on delete set null,
+  reply_snapshot jsonb default null,
+  is_edited boolean default false not null,
+  created_at timestamptz default timezone('utc'::text, now()) not null,
+  updated_at timestamptz default timezone('utc'::text, now()) not null,
+  constraint content_not_empty check (char_length(trim(content)) > 0),
+  constraint content_max_length check (char_length(content) <= 4000)
+);
+
+-- Trigger: enforce immutable message columns on update
+create or replace function public.prevent_message_mutation()
+returns trigger as $$
+begin
+  new.user_id = old.user_id;
+  new.channel_id = old.channel_id;
+  new.client_nonce = old.client_nonce;
+  new.reply_to_id = old.reply_to_id;
+  new.reply_snapshot = old.reply_snapshot;
+  new.created_at = old.created_at;
+  new.is_edited = true;
+  new.updated_at = timezone('utc'::text, now());
+  return new;
+end;
+$$ language plpgsql;
+
+create trigger lock_message_immutable_fields
+  before update on public.messages
+  for each row execute function public.prevent_message_mutation();
+
+-- Reactions table
+create table public.reactions (
+  id uuid primary key default gen_random_uuid(),
+  message_id uuid references public.messages(id) on delete cascade not null,
+  user_id uuid references public.profiles(id) on delete cascade not null,
+  reaction_code text not null,
+  created_at timestamptz default timezone('utc'::text, now()) not null,
+  constraint unique_user_message_reaction unique (message_id, user_id, reaction_code)
+);
+
+-- Indexes
+create index idx_messages_channel_created on public.messages(channel_id, created_at desc);
+create index idx_messages_nonce on public.messages(client_nonce);
+create index idx_reactions_message on public.reactions(message_id);
+create index idx_channels_slug on public.channels(slug);
+
+-- Atomic Reaction Toggle RPC (eliminates TOCTOU race condition)
+create or replace function public.toggle_reaction(
+  p_message_id uuid,
+  p_reaction_code text
+)
+returns table(action text, reaction_id uuid) as $$
+declare
+  v_deleted_id uuid;
+  v_inserted_id uuid;
+begin
+  -- Attempt atomic deletion first
+  delete from public.reactions
+  where message_id = p_message_id
+    and user_id = auth.uid()
+    and reaction_code = p_reaction_code
+  returning id into v_deleted_id;
+
+  if v_deleted_id is not null then
+    return query select 'removed'::text, v_deleted_id;
+    return;
+  end if;
+
+  -- If not deleted, perform conflict-safe insert
+  insert into public.reactions (message_id, user_id, reaction_code)
+  values (p_message_id, auth.uid(), p_reaction_code)
+  on conflict (message_id, user_id, reaction_code) do nothing
+  returning id into v_inserted_id;
+
+  if v_inserted_id is not null then
+    return query select 'added'::text, v_inserted_id;
+  else
+    select id into v_inserted_id
+    from public.reactions
+    where message_id = p_message_id
+      and user_id = auth.uid()
+      and reaction_code = p_reaction_code;
+    return query select 'noop'::text, v_inserted_id;
+  end if;
+end;
+$$ language plpgsql security invoker;
+
+-- Row Level Security activation
+alter table public.profiles enable row level security;
+alter table public.channels enable row level security;
+alter table public.messages enable row level security;
+alter table public.reactions enable row level security;
+
+-- Profiles Policies
+create policy "Profiles are viewable by authenticated users"
+  on public.profiles for select to authenticated using (true);
+create policy "Users can insert their own profile"
+  on public.profiles for insert to authenticated with check (auth.uid() = id);
+create policy "Users can update their own profile"
+  on public.profiles for update to authenticated
+  using (auth.uid() = id)
+  with check (auth.uid() = id);
+
+-- Channels Policies
+create policy "Channels are viewable by authenticated users"
+  on public.channels for select to authenticated using (true);
+create policy "Authenticated users can create channels"
+  on public.channels for insert to authenticated with check (auth.uid() is not null);
+create policy "Channel creator can update channel"
+  on public.channels for update to authenticated
+  using (auth.uid() = created_by)
+  with check (auth.uid() = created_by);
+create policy "Channel creator can delete channel"
+  on public.channels for delete to authenticated
+  using (auth.uid() = created_by);
+
+-- Messages Policies
+create policy "Messages are viewable by authenticated users"
+  on public.messages for select to authenticated using (true);
+create policy "Authenticated users can insert messages"
+  on public.messages for insert to authenticated with check (auth.uid() = user_id);
+create policy "Users can update their own messages"
+  on public.messages for update to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+create policy "Users can delete their own messages"
+  on public.messages for delete to authenticated
+  using (auth.uid() = user_id);
+
+-- Reactions Policies
+create policy "Reactions are viewable by authenticated users"
+  on public.reactions for select to authenticated using (true);
+create policy "Authenticated users can insert reactions"
+  on public.reactions for insert to authenticated with check (auth.uid() = user_id);
+create policy "Users can delete their own reactions"
+  on public.reactions for delete to authenticated
+  using (auth.uid() = user_id);
+
+-- Realtime Publication
+alter publication supabase_realtime add table public.messages;
+alter publication supabase_realtime add table public.reactions;

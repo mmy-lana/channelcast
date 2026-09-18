@@ -6,6 +6,8 @@ pnpm-debug.log*
 node_modules/
 dist/
 dist-ssr/
+.pnpm-store/
+*.tsbuildinfo
 .env
 .env.local
 .env.*.local
