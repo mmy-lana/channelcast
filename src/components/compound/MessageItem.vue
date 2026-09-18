@@ -212,7 +212,7 @@ const syncStatusMeta = computed(() => {
 
       <!-- Content -->
       <p
-        class="message-bubble-content mt-0.5 whitespace-pre-wrap wrap-break-word text-[15px] leading-snug text-chat-primary"
+        class="message-bubble-content mt-0.5 whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-[15px] leading-snug text-chat-primary"
       >
         {{ message.content }}
       </p>
@@ -230,7 +230,7 @@ const syncStatusMeta = computed(() => {
     <!-- Action surface -->
     <div
       v-if="!disableActions && message.syncStatus !== 'pending' && message.syncStatus !== 'failed'"
-      class="absolute right-3 top-2 z-(--z-chat-sticky)"
+      class="absolute right-3 top-2 z-[var(--z-chat-sticky)]"
     >
       <MessageActionMenu
         :message-preview="message.content"
