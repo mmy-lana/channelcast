@@ -2,6 +2,7 @@ import { ref, computed } from 'vue';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabaseClient';
 import { generateUUID } from '../utils/crypto';
+import { maskProfanity } from '../utils/text';
 import type { Json } from '../types/database';
 import type { Message, ReactionAggregated, ReplySnapshot, UUID, Profile } from '../types';
 
@@ -130,13 +131,16 @@ export function useChatMessages(channelId: () => UUID) {
     replyMessage: Message | null,
     currentAuthor: Profile,
   ): Promise<void> {
+    // SEC-01: mask profanity once at the send boundary so the optimistic
+    // card and the persisted row are always identical and sanitized.
+    const sanitizedContent = maskProfanity(content);
     const nonce = generateUUID();
     const tempId = 'temp-' + nonce;
 
     const replySnapshot: ReplySnapshot | null = replyMessage
       ? {
           id: replyMessage.id,
-          content: replyMessage.content.slice(0, 150),
+          content: maskProfanity(replyMessage.content).slice(0, 150),
           authorUsername: replyMessage.author.username,
           authorDisplayName: replyMessage.author.displayName,
         }
@@ -147,7 +151,7 @@ export function useChatMessages(channelId: () => UUID) {
       clientNonce: nonce,
       channelId: channelId(),
       userId: currentAuthor.id,
-      content,
+      content: sanitizedContent,
       replyToId: replyMessage?.id ?? null,
       replySnapshot,
       isEdited: false,
@@ -160,7 +164,13 @@ export function useChatMessages(channelId: () => UUID) {
 
     messages.value = [optimisticMessage, ...messages.value];
 
-    await persistInsert(nonce, content, replyMessage?.id ?? null, replySnapshot, currentAuthor.id);
+    await persistInsert(
+      nonce,
+      sanitizedContent,
+      replyMessage?.id ?? null,
+      replySnapshot,
+      currentAuthor.id,
+    );
   }
 
   /** Shared insert path for first send and retries (idempotent via nonce). */
@@ -238,22 +248,24 @@ export function useChatMessages(channelId: () => UUID) {
   }
 
   async function editMessage(messageId: UUID, content: string): Promise<boolean> {
-    const trimmed = content.trim();
-    if (!trimmed) return false;
+    // Edits are a content write path too: sanitize before compare+publish so
+    // masked language can't be reintroduced by editing.
+    const sanitized = maskProfanity(content.trim());
+    if (!sanitized) return false;
 
     const target = messages.value.find((m) => m.id === messageId);
-    if (target && trimmed === target.content) return true;
+    if (target && sanitized === target.content) return true;
 
     const { error } = await supabase
       .from('messages')
-      .update({ content: trimmed })
+      .update({ content: sanitized })
       .eq('id', messageId);
 
     if (error) return false;
 
     // Realtime UPDATE will also patch state; apply locally for immediacy.
     if (target) {
-      target.content = trimmed;
+      target.content = sanitized;
       target.isEdited = true;
       target.updatedAt = new Date().toISOString();
     }
