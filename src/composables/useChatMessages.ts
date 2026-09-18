@@ -185,6 +185,29 @@ export function useChatMessages(channelId: () => UUID) {
       .single();
 
     if (error) {
+      // Idempotent retry: a dropped first response can leave the record in
+      // PostgreSQL while the optimistic card is still marked failed. The
+      // UNIQUE constraint on client_nonce then surfaces as 23505 on retry;
+      // treat it as success by reconciling with the existing row.
+      if (error.code === '23505') {
+        const { data: existing } = await supabase
+          .from('messages')
+          .select('id, created_at, updated_at')
+          .eq('client_nonce', nonce)
+          .maybeSingle();
+
+        if (existing) {
+          const idx = messages.value.findIndex((m) => m.clientNonce === nonce);
+          if (idx !== -1) {
+            messages.value[idx].id = existing.id;
+            messages.value[idx].createdAt = existing.created_at;
+            messages.value[idx].updatedAt = existing.updated_at;
+            messages.value[idx].syncStatus = 'synced';
+          }
+          return;
+        }
+      }
+
       const idx = messages.value.findIndex((m) => m.clientNonce === nonce);
       if (idx !== -1 && messages.value[idx].syncStatus === 'pending') {
         messages.value[idx].syncStatus = 'failed';

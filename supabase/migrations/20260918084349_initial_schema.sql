@@ -4,9 +4,10 @@
 --
 -- Tables: profiles, channels, messages, reactions
 -- Triggers: auto updated_at, profile auto-provisioning, immutable messages
--- RPC: toggle_reaction (atomic, TOCTOU-free)
+-- RPC: toggle_reaction (atomic, TOCTOU-free, missing-parent safe)
 -- Row Level Security: enabled with authenticated-user policies
--- Realtime: messages + reactions added to supabase_realtime publication
+-- Realtime: messages + reactions in supabase_realtime with REPLICA IDENTITY FULL
+-- Constraints: reply_snapshot schema/size guard on messages
 -- ============================================================================
 
 -- Extensions
@@ -113,6 +114,20 @@ create trigger lock_message_immutable_fields
   before update on public.messages
   for each row execute function public.prevent_message_mutation();
 
+-- Guard: reply_snapshot must be a small, well-formed reply preview object
+-- (reject arbitrary JSON injection and oversized payloads).
+alter table public.messages add constraint check_reply_snapshot_schema
+  check (
+    reply_snapshot is null or (
+      jsonb_typeof(reply_snapshot) = 'object'
+      and pg_column_size(reply_snapshot) <= 2048
+      and reply_snapshot ? 'id'
+      and reply_snapshot ? 'content'
+      and reply_snapshot ? 'authorUsername'
+      and reply_snapshot ? 'authorDisplayName'
+    )
+  );
+
 -- Reactions table
 create table public.reactions (
   id uuid primary key default gen_random_uuid(),
@@ -139,6 +154,14 @@ declare
   v_deleted_id uuid;
   v_inserted_id uuid;
 begin
+  -- Guard: the parent message may have been deleted concurrently between the
+  -- client's read and this RPC call; without this check the insert below
+  -- would raise foreign_key_violation (23503).
+  if not exists (select 1 from public.messages where id = p_message_id) then
+    return query select 'noop'::text, null::uuid;
+    return;
+  end if;
+
   -- Attempt atomic deletion first
   delete from public.reactions
   where message_id = p_message_id
@@ -189,8 +212,10 @@ create policy "Users can update their own profile"
 -- Channels Policies
 create policy "Channels are viewable by authenticated users"
   on public.channels for select to authenticated using (true);
+drop policy if exists "Authenticated users can create channels" on public.channels;
 create policy "Authenticated users can create channels"
-  on public.channels for insert to authenticated with check (auth.uid() is not null);
+  on public.channels for insert to authenticated
+  with check (auth.uid() = created_by);
 create policy "Channel creator can update channel"
   on public.channels for update to authenticated
   using (auth.uid() = created_by)
@@ -222,5 +247,11 @@ create policy "Users can delete their own reactions"
   using (auth.uid() = user_id);
 
 -- Realtime Publication
+-- REPLICA IDENTITY FULL: logical replication must publish the full old row on
+-- DELETE so Supabase Realtime can evaluate publication filters
+-- (e.g. channel_id=eq...) and deliver payload.old values to clients.
+alter table public.messages replica identity full;
+alter table public.reactions replica identity full;
+
 alter publication supabase_realtime add table public.messages;
 alter publication supabase_realtime add table public.reactions;
