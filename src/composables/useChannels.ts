@@ -148,6 +148,11 @@ export function useChannels() {
       return null;
     }
 
+    if (userData.user.user_metadata?.is_guest) {
+      channelsError.value = 'Guest accounts cannot create channels. Please create a permanent account.';
+      return null;
+    }
+
     const available = await isSlugAvailable(sanitizedSlug);
     if (!available) {
       channelsError.value = 'A channel with that slug already exists.';

@@ -251,7 +251,8 @@ async function submitGuest(): Promise<void> {
     }
 
     // Attempt 2: Automated fallback if Anonymous auth is disabled in dashboard
-    const fallbackEmail = `guest_${nickname.toLowerCase()}_${Date.now()}_${rand4}@channelcast.local`;
+    const cleanNick = nickname.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const fallbackEmail = `guest_${cleanNick}_${Date.now()}_${rand4}@channelcast.io`;
     const fallbackPassword = `Guest_${crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2)}!A1`;
 
     const { data: signUpData, error: signUpError } = await supabase.auth.signUp({

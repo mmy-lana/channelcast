@@ -222,7 +222,10 @@ create policy "Channels are viewable by authenticated users"
 drop policy if exists "Authenticated users can create channels" on public.channels;
 create policy "Authenticated users can create channels"
   on public.channels for insert to authenticated
-  with check (auth.uid() = created_by);
+  with check (
+    auth.uid() = created_by
+    and coalesce((auth.jwt()->'user_metadata'->>'is_guest')::boolean, false) = false
+  );
 create policy "Channel creator can update channel"
   on public.channels for update to authenticated
   using (auth.uid() = created_by)
