@@ -7,12 +7,12 @@
  * readers (aria-live), with the dots stripped from the accessible name.
  */
 import { computed } from 'vue';
-import type { Profile } from '../../types';
+import type { UUID } from '../../types';
 
 const props = withDefaults(
   defineProps<{
     /** Currently typing users, pre-filtered to active typers. */
-    typingUsers?: Profile[];
+    typingUsers?: Array<{ id: UUID; displayName: string }>;
   }>(),
   {
     typingUsers: () => [],

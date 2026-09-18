@@ -155,6 +155,9 @@ export interface Database {
         ];
       };
     };
+    Views: {};
+    Enums: {};
+    CompositeTypes: {};
     Functions: {
       toggle_reaction: {
         Args: { p_message_id: string; p_reaction_code: string };
