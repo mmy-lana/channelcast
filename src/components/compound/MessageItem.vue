@@ -17,7 +17,7 @@ import { computed } from 'vue';
 import BaseAvatar from '../ui/BaseAvatar.vue';
 import MessageActionMenu from './MessageActionMenu.vue';
 import MessageReactionGroup from './MessageReactionGroup.vue';
-import { formatMessageHeader } from '../../utils/date';
+import { formatMessageHeader, formatMessageTime } from '../../utils/date';
 import type { Message } from '../../types';
 
 const props = withDefaults(
@@ -82,28 +82,55 @@ const syncStatusMeta = computed(() => {
 
 <template>
   <article
-    class="message-bubble group relative flex gap-3 px-4 py-1.5 pr-0 hover:bg-chat-hover/40 transition-colors duration-chat-fast select-none"
-    :class="{ 'mt-0.5': !showAuthor }"
+    class="message-bubble group relative flex gap-3 px-4 transition-colors duration-chat-fast select-none"
+    :class="[
+      isOwn
+        ? 'border-l-2 border-chat-brand bg-chat-brand/5 hover:bg-chat-brand/10'
+        : 'border-l-2 border-transparent hover:bg-chat-hover/40',
+      showAuthor ? 'mt-2 pt-1.5 pb-1' : 'py-0.5'
+    ]"
   >
-    <!-- Avatar (hidden when grouped) -->
+    <!-- Avatar column (always preserved so grouped messages stay aligned) -->
     <div
-      v-if="showAvatar"
-      class="w-10 shrink-0 pt-0.5 select-none"
+      class="w-10 shrink-0 pt-0.5 flex justify-center select-none"
       aria-hidden="true"
     >
-      <BaseAvatar :src="message.author.avatarUrl" :name="message.author.displayName" size="lg" />
+      <BaseAvatar
+        v-if="showAvatar"
+        :src="message.author.avatarUrl"
+        :name="message.author.displayName"
+        size="lg"
+      />
+      <span
+        v-else
+        class="hidden text-[10px] text-chat-muted group-hover:inline-block leading-tight pt-1 select-none tabular-nums"
+      >
+        {{ formatMessageTime(message.createdAt) }}
+      </span>
     </div>
 
     <!-- Body -->
     <div class="min-w-0 flex-1">
       <!-- Header / sync -->
-      <!-- pr-12 reserves the 44px action trigger (absolute right-3 top-2) on
-           mobile so author name / timestamp never underlap it; md:pr-0
-           restores the full width on desktop. -->
-      <div class="flex items-baseline gap-2 pr-12 md:pr-0">
+      <div class="flex flex-wrap items-baseline gap-2 pr-12 md:pr-0">
         <template v-if="showAuthor">
-          <span class="text-sm font-semibold text-chat-primary select-none">
+          <span
+            class="text-sm font-semibold select-none"
+            :class="isOwn ? 'text-chat-brand' : 'text-chat-primary'"
+          >
             {{ message.author.displayName }}
+          </span>
+          <span
+            v-if="message.author.username && message.author.username !== message.author.displayName"
+            class="text-xs text-chat-muted select-none"
+          >
+            @{{ message.author.username }}
+          </span>
+          <span
+            v-if="isOwn"
+            class="rounded-chat-sm bg-chat-brand/20 px-1.5 py-0.5 text-[10px] font-bold text-chat-brand leading-none select-none"
+          >
+            YOU
           </span>
           <time
             class="text-xs text-chat-muted select-none"
@@ -185,7 +212,7 @@ const syncStatusMeta = computed(() => {
 
       <!-- Content -->
       <p
-        class="message-bubble-content mt-0.5 whitespace-pre-wrap break-words text-[15px] leading-snug text-chat-primary"
+        class="message-bubble-content mt-0.5 whitespace-pre-wrap wrap-break-word text-[15px] leading-snug text-chat-primary"
       >
         {{ message.content }}
       </p>
@@ -203,7 +230,7 @@ const syncStatusMeta = computed(() => {
     <!-- Action surface -->
     <div
       v-if="!disableActions && message.syncStatus !== 'pending' && message.syncStatus !== 'failed'"
-      class="absolute right-3 top-2 z-[var(--z-chat-sticky)]"
+      class="absolute right-3 top-2 z-(--z-chat-sticky)"
     >
       <MessageActionMenu
         :message-preview="message.content"
