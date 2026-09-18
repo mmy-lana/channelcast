@@ -1,20 +1,81 @@
 @import "tailwindcss";
 
+/*
+ * Map the design tokens declared in theme.css into the Tailwind v4 theme so
+ * that utilities such as `bg-chat-canvas`, `text-chat-primary`,
+ * `rounded-chat-md`, `shadow-chat-lg`, `font-chat-sans`, `z-chat-dialog`,
+ * `duration-chat-fast`, and `ease-chat-standard` compile to the tokens above.
+ */
 @theme {
+  /* Brand */
+  --color-chat-brand: #5865f2;
+  --color-chat-brand-hover: #4752c4;
+  --color-chat-brand-active: #3c45a5;
+
+  /* Surfaces */
   --color-chat-canvas: #313338;
   --color-chat-sidebar: #2b2d31;
   --color-chat-rail: #1e1f22;
+  --color-chat-elevated: #383a40;
   --color-chat-hover: #35373c;
   --color-chat-active: #3f4147;
+  --color-chat-input: #1e1f22;
+  --color-chat-overlay: rgb(0 0 0 / 0.6);
+
+  /* Borders & focus */
   --color-chat-border: #232428;
-  --color-chat-blurple: #5865f2;
-  --color-chat-blurple-hover: #4752c4;
-  --color-chat-danger: #f23f43;
-  --color-chat-success: #23a55a;
-  --color-chat-warning: #f0b232;
+  --color-chat-border-strong: #1a1b1e;
+  --color-chat-border-focus: #5865f2;
+
+  /* Text */
   --color-chat-primary: #f2f3f5;
   --color-chat-secondary: #949ba4;
   --color-chat-muted: #6d6f78;
+
+  /* Presence status */
+  --color-chat-online: #23a55a;
+  --color-chat-idle: #f0b232;
+  --color-chat-dnd: #f23f43;
+  --color-chat-offline: #80848e;
+
+  /* Semantic feedback */
+  --color-chat-danger: #f23f43;
+  --color-chat-danger-hover: #d83c3e;
+  --color-chat-success: #23a55a;
+  --color-chat-success-hover: #1e8f4d;
+  --color-chat-warning: #f0b232;
+  --color-chat-info: #00a8fc;
+
+  /* Typography */
+  --font-chat-sans: 'gg sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-chat-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Radii */
+  --radius-chat-sm: 4px;
+  --radius-chat-md: 6px;
+  --radius-chat-lg: 8px;
+  --radius-chat-xl: 12px;
+  --radius-chat-full: 9999px;
+
+  /* Elevation */
+  --shadow-chat-sm: 0 1px 2px rgb(0 0 0 / 0.24);
+  --shadow-chat-md: 0 2px 10px rgb(0 0 0 / 0.36);
+  --shadow-chat-lg: 0 8px 16px rgb(0 0 0 / 0.36), 0 2px 8px rgb(0 0 0 / 0.4);
+  --shadow-chat-focus: 0 0 0 2px rgb(88 101 242 / 0.45);
+
+  /* Z-index scale */
+  --z-chat-sticky: 100;
+  --z-chat-dropdown: 1000;
+  --z-chat-tooltip: 1100;
+  --z-chat-dialog: 1200;
+  --z-chat-toast: 1300;
+
+  /* Motion */
+  --duration-chat-fast: 120ms;
+  --duration-chat-base: 180ms;
+  --duration-chat-slow: 240ms;
+  --ease-chat-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-chat-emphasized: cubic-bezier(0.05, 0.7, 0.1, 1);
 }
 
 html,
@@ -26,11 +87,25 @@ body,
   padding: 0;
   background-color: var(--color-chat-canvas);
   color: var(--color-chat-primary);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-family: var(--font-chat-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
 }
 
+input,
+button,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+::selection {
+  background-color: rgb(88 101 242 / 0.35);
+}
+
+/* Mobile & touch ergonomics — see plan.md §4.2 */
 .message-bubble {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
@@ -38,7 +113,7 @@ body,
   touch-action: manipulation;
 }
 
-.selectable-text {
+.message-bubble-content {
   -webkit-touch-callout: default;
   -webkit-user-select: text;
   user-select: text;
@@ -60,4 +135,15 @@ body,
 
 ::-webkit-scrollbar-thumb:hover {
   background-color: #111214;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
