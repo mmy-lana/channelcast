@@ -67,7 +67,7 @@ To use the real backend again, point the environment at a live Supabase project 
 ### PostgreSQL tables
 
 - `public.profiles` — synchronized from `auth.users` by the security-definer trigger `handle_new_user()`; holds username, display name, avatar, status.
-- `public.channels` — public channels (`#general`, `#design`, `#random`), protected by RLS.
+- `public.channels` — public channels (`#general`, `#technology`, `#random`), protected by RLS.
 - `public.messages` — message body, `client_nonce`, and a denormalized `reply_snapshot` so a deleted parent message does not break the thread view.
 - `public.reactions` — unique on `(message_id, user_id, reaction_code)`.
 
