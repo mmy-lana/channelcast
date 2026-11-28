@@ -95,17 +95,28 @@ function onInput(event: Event): void {
 function onKeydown(event: KeyboardEvent): void {
   if (event.key === 'Enter') emit('enter', event);
 }
+
+/**
+ * Programmatic focus, so a form can move the caret to the field its own
+ * validation rejected instead of only painting a message next to it.
+ */
+const inputEl = ref<HTMLInputElement | null>(null);
+
+defineExpose({
+  focus: () => inputEl.value?.focus(),
+});
 </script>
 
 <template>
   <div class="flex w-full flex-col gap-1.5">
     <label v-if="label" :for="inputId" class="text-xs font-medium text-chat-secondary">
       {{ label }}
-      <span v-if="required" class="text-chat-danger" aria-hidden="true"> *</span>
+      <span v-if="required" class="text-chat-danger-text" aria-hidden="true"> *</span>
     </label>
 
     <div class="relative w-full">
       <input
+        ref="inputEl"
         :id="inputId"
         :name="name"
         :type="computedType"
@@ -125,7 +136,7 @@ function onKeydown(event: KeyboardEvent): void {
         :aria-describedby="descriptionId"
         :class="[
           'h-11 min-w-0 w-full rounded-chat-md border bg-chat-input px-3.5 text-sm text-chat-primary',
-          type === 'password' ? 'pr-10' : '',
+          type === 'password' ? 'pr-12' : '',
           'placeholder:text-chat-muted',
           'transition-colors duration-chat-fast',
           'focus:outline-none focus:ring-2',
@@ -144,7 +155,7 @@ function onKeydown(event: KeyboardEvent): void {
         v-if="type === 'password'"
         type="button"
         tabindex="-1"
-        class="absolute right-3 top-1/2 -translate-y-1/2 text-chat-muted hover:text-chat-primary focus:outline-none"
+        class="absolute right-1 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-full text-chat-muted hover:text-chat-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-chat-border-focus"
         :aria-label="showPassword ? 'Hide password' : 'Show password'"
         @click="showPassword = !showPassword"
       >
@@ -165,7 +176,7 @@ function onKeydown(event: KeyboardEvent): void {
       v-if="error"
       :id="descriptionId"
       role="alert"
-      class="text-xs leading-snug text-chat-danger"
+      class="text-xs leading-snug text-chat-danger-text"
     >
       {{ error }}
     </p>

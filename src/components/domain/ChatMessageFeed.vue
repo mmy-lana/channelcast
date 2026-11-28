@@ -200,7 +200,7 @@ defineExpose({ scrollToMessage });
       class="mx-4 mt-8 rounded-chat-lg border border-chat-danger/40 bg-chat-danger/10 p-4"
       role="alert"
     >
-      <p class="text-sm font-semibold text-chat-danger">Could not load messages</p>
+      <p class="text-sm font-semibold text-chat-danger-text">Could not load messages</p>
       <p class="mt-1 text-xs text-chat-secondary">{{ error }}</p>
     </div>
 

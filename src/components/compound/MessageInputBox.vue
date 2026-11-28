@@ -143,7 +143,7 @@ function onKeydown(event: KeyboardEvent): void {
       class="mb-1.5 flex items-center gap-2 rounded-t-chat-lg border border-b-0 border-chat-border bg-chat-brand/10 px-3 py-2"
       role="presentation"
     >
-      <svg viewBox="0 0 24 24" class="h-4 w-4 shrink-0 text-chat-brand" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <svg viewBox="0 0 24 24" class="h-4 w-4 shrink-0 text-chat-brand-text" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M12 20h9" />
         <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
       </svg>
@@ -185,7 +185,7 @@ function onKeydown(event: KeyboardEvent): void {
         <span
           v-if="showCounter"
           class="text-[11px] leading-none tabular-nums select-none"
-          :class="overLimit ? 'font-semibold text-chat-danger' : 'text-chat-muted'"
+          :class="overLimit ? 'font-semibold text-chat-danger-text' : 'text-chat-muted'"
           :role="overLimit ? 'alert' : undefined"
         >
           {{ remaining }}

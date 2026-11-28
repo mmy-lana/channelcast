@@ -112,7 +112,7 @@ const visibleChannels = computed(() => {
         class="mx-1 mt-2 rounded-chat-md border border-chat-danger/40 bg-chat-danger/10 px-3 py-2.5"
         role="alert"
       >
-        <p class="text-xs font-medium text-chat-danger">Could not load channels</p>
+        <p class="text-xs font-medium text-chat-danger-text">Could not load channels</p>
         <button
           type="button"
           class="mt-1 text-xs font-semibold text-chat-secondary underline underline-offset-2 hover:text-chat-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-chat-border-focus"

@@ -99,7 +99,7 @@ onMounted(resize);
   <div class="flex w-full flex-col gap-1.5">
     <label v-if="label" :for="textareaId" class="text-xs font-medium text-chat-secondary">
       {{ label }}
-      <span v-if="required" class="text-chat-danger" aria-hidden="true"> *</span>
+      <span v-if="required" class="text-chat-danger-text" aria-hidden="true"> *</span>
     </label>
 
     <textarea
@@ -139,7 +139,7 @@ onMounted(resize);
       v-if="error"
       :id="descriptionId"
       role="alert"
-      class="text-xs leading-snug text-chat-danger"
+      class="text-xs leading-snug text-chat-danger-text"
     >
       {{ error }}
     </p>

@@ -21,3 +21,8 @@ dist-ssr/
 *.sw?
 .DS_Store
 repomix-output.xml
+
+# Playwright artefacts
+playwright-report/
+test-results/
+blob-report/

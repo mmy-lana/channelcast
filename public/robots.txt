@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+
+# Channelcast is a public-channel chat SPA; all routes are indexable.
+# SPA deep links (/channels/:slug) resolve via the hosting rewrite to the
+# app shell, so no Disallow rules are needed.

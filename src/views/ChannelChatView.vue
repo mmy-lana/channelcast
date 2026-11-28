@@ -11,6 +11,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import BaseButton from '../components/ui/BaseButton.vue';
+import DemoModeNotice from '../components/compound/DemoModeNotice.vue';
 import ChatLayout from '../layouts/ChatLayout.vue';
 import ChannelHeader from '../components/domain/ChannelHeader.vue';
 import ChannelListSidebar from '../components/domain/ChannelListSidebar.vue';
@@ -307,7 +308,7 @@ function onTyping(isTyping: boolean): void {
       class="flex h-full flex-col items-center justify-center gap-4 bg-chat-canvas px-6 text-center"
       role="alert"
     >
-      <div class="flex h-14 w-14 items-center justify-center rounded-chat-xl bg-chat-danger/15 text-chat-danger">
+      <div class="flex h-14 w-14 items-center justify-center rounded-chat-xl bg-chat-danger/15 text-chat-danger-text">
         <svg viewBox="0 0 24 24" class="h-7 w-7" fill="none" stroke="currentColor" stroke-width="2">
           <circle cx="12" cy="12" r="10" />
           <line x1="12" y1="8" x2="12" y2="12" />
@@ -399,6 +400,7 @@ function onTyping(isTyping: boolean): void {
       </template>
 
       <template #default>
+        <DemoModeNotice />
         <ChannelHeader :channel="currentChannel" />
 
         <ChatMessageFeed

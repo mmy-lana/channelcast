@@ -116,7 +116,7 @@ const syncStatusMeta = computed(() => {
         <template v-if="showAuthor">
           <span
             class="text-sm font-semibold select-none"
-            :class="isOwn ? 'text-chat-brand' : 'text-chat-primary'"
+            :class="isOwn ? 'text-chat-brand-text' : 'text-chat-primary'"
           >
             {{ message.author.displayName }}
           </span>
@@ -128,7 +128,7 @@ const syncStatusMeta = computed(() => {
           </span>
           <span
             v-if="isOwn"
-            class="rounded-chat-sm bg-chat-brand/20 px-1.5 py-0.5 text-[10px] font-bold text-chat-brand leading-none select-none"
+            class="rounded-chat-sm bg-chat-brand/20 px-1.5 py-0.5 text-[10px] font-bold text-chat-brand-text leading-none select-none"
           >
             YOU
           </span>
@@ -160,7 +160,7 @@ const syncStatusMeta = computed(() => {
             class="inline-flex items-center gap-1.5 rounded-chat-full border px-2 py-0.5 text-[11px] font-medium leading-none"
             :class="
               syncStatusMeta.tone === 'danger'
-                ? 'border-chat-danger/50 bg-chat-danger/10 text-chat-danger'
+                ? 'border-chat-danger/50 bg-chat-danger/10 text-chat-danger-text'
                 : 'border-chat-warning/50 bg-chat-warning/10 text-chat-warning'
             "
             :role="syncStatusMeta.tone === 'danger' ? 'alert' : 'status'"

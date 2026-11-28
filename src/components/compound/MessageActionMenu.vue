@@ -213,7 +213,7 @@ onBeforeUnmount(() => {
       <svg
         v-if="copyState === 'copied'"
         viewBox="0 0 24 24"
-        class="h-4.5 w-4.5 text-chat-success"
+        class="h-4.5 w-4.5 text-chat-success-text"
         fill="none"
         stroke="currentColor"
         stroke-width="2"
@@ -258,7 +258,7 @@ onBeforeUnmount(() => {
     <template v-if="canDelete">
       <button
         type="button"
-        class="flex h-8 w-8 items-center justify-center rounded-chat-sm text-chat-danger transition-colors duration-chat-fast hover:bg-chat-danger hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-chat-danger"
+        class="flex h-8 w-8 items-center justify-center rounded-chat-sm text-chat-danger-text transition-colors duration-chat-fast hover:bg-chat-danger hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-chat-danger"
         aria-label="Delete message"
         title="Delete message"
         @click="emit('delete')"
@@ -336,7 +336,7 @@ onBeforeUnmount(() => {
               class="flex min-h-[44px] w-full items-center gap-3 rounded-chat-md px-3 text-left text-sm font-medium transition-colors duration-chat-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-chat-border-focus"
               :class="
                 action.danger
-                  ? 'text-chat-danger hover:bg-chat-danger/10'
+                  ? 'text-chat-danger-text hover:bg-chat-danger/10'
                   : 'text-chat-primary hover:bg-chat-hover'
               "
               @click="action.run(); closeSheet();"
@@ -345,7 +345,7 @@ onBeforeUnmount(() => {
                 <svg
                   v-if="action.key === 'copy' && copyState === 'copied'"
                   viewBox="0 0 24 24"
-                  class="h-4 w-4 text-chat-success"
+                  class="h-4 w-4 text-chat-success-text"
                   fill="none"
                   stroke="currentColor"
                   stroke-width="2"

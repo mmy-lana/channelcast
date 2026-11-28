@@ -152,7 +152,7 @@ function close(): void {
 
       <p
         v-if="serverError"
-        class="rounded-chat-md border border-chat-danger/40 bg-chat-danger/10 px-3 py-2 text-xs text-chat-danger"
+        class="rounded-chat-md border border-chat-danger/40 bg-chat-danger/10 px-3 py-2 text-xs text-chat-danger-text"
         role="alert"
       >
         {{ serverError }}

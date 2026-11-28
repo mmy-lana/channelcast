@@ -2,12 +2,33 @@
 <html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%235865f2'><path d='M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z'/></svg>" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
-    <title>Real-time Chatroom</title>
+    <title>Channelcast — Real-time Public Channel Chat</title>
+    <meta name="description" content="Channelcast is a real-time public channel chat built with Vue 3 and Supabase Realtime — anonymous guest access, idempotent messaging, and multi-channel conversations." />
+    <link rel="canonical" href="https://channelcast-roan.vercel.app/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Channelcast" />
+    <meta property="og:title" content="Channelcast — Real-time Public Channel Chat" />
+    <meta property="og:description" content="Channelcast is a real-time public channel chat built with Vue 3 and Supabase Realtime — anonymous guest access, idempotent messaging, and multi-channel conversations." />
+    <meta property="og:url" content="https://channelcast-roan.vercel.app/" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Channelcast — Real-time Public Channel Chat" />
+    <meta name="twitter:description" content="Channelcast is a real-time public channel chat built with Vue 3 and Supabase Realtime — anonymous guest access, idempotent messaging, and multi-channel conversations." />
   </head>
   <body class="bg-[#313338] text-[#f2f3f5] antialiased overflow-hidden select-none">
-    <div id="app" class="h-screen w-screen overflow-hidden"></div>
+    <div id="app" class="h-screen w-screen overflow-hidden">
+      <!-- Replaced on mount; keeps the first paint branded while the boot
+           probe decides between the remote backend and local demo mode. -->
+      <div class="flex h-full w-full flex-col items-center justify-center gap-3" role="status">
+        <span
+          class="h-8 w-8 animate-spin rounded-full border-2 border-[#4a55d6] border-t-transparent"
+          aria-hidden="true"
+        ></span>
+        <p class="text-sm text-[#a8adba]">Connecting to Channelcast…</p>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

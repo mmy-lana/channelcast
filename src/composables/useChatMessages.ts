@@ -416,8 +416,41 @@ export function useChatMessages(channelId: () => UUID) {
         },
       );
 
-    // Reactions stream
+    // Reactions stream — INSERT and DELETE together, so a reaction added by
+    // anyone (including the person clicking) appears without a refetch. Only
+    // DELETEs used to be subscribed, which meant the button acknowledged the
+    // RPC and then showed no change.
       channel
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'reactions' },
+        (payload) => {
+          const row = payload.new as {
+            message_id: string;
+            user_id: string;
+            reaction_code: string;
+          };
+          const message = messages.value.find((m) => m.id === row.message_id);
+          if (!message) return;
+
+          const group = message.reactions.find((g) => g.code === row.reaction_code);
+          if (group) {
+            if (group.userIds.includes(row.user_id)) return;
+            group.count += 1;
+            group.userIds.push(row.user_id);
+            if (row.user_id === currentUserId) group.hasReacted = true;
+          } else {
+            message.reactions.push({
+              code: row.reaction_code,
+              count: 1,
+              hasReacted: row.user_id === currentUserId,
+              userIds: [row.user_id],
+            });
+          }
+
+          message.reactions.sort((a, b) => b.count - a.count || a.code.localeCompare(b.code));
+        },
+      )
       .on(
         'postgres_changes',
         { event: 'DELETE', schema: 'public', table: 'reactions' },

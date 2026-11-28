@@ -3,6 +3,8 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { supabase } from '../lib/supabaseClient';
 import BaseButton from '../components/ui/BaseButton.vue';
+import DemoModeNotice from '../components/compound/DemoModeNotice.vue';
+import { describeAuthError } from '../lib/errors';
 import BaseInput from '../components/ui/BaseInput.vue';
 
 defineOptions({ name: 'AuthView' });
@@ -19,6 +21,7 @@ const newPassword = ref('');
 const username = ref('');
 const displayName = ref('');
 const guestNickname = ref('');
+const guestNicknameInput = ref<{ focus: () => void } | null>(null);
 
 const submitting = ref(false);
 const showErrors = ref(false);
@@ -142,7 +145,7 @@ async function submit(): Promise<void> {
         password: newPassword.value,
       });
       if (error) {
-        authError.value = error.message;
+        authError.value = describeAuthError(error.message, error.status);
         return;
       }
       infoMessage.value = 'Password updated successfully. You can now sign in.';
@@ -165,7 +168,7 @@ async function submit(): Promise<void> {
         redirectTo: `${window.location.origin}/auth?mode=reset`,
       });
       if (error) {
-        authError.value = error.message;
+        authError.value = describeAuthError(error.message, error.status);
         return;
       }
       infoMessage.value = 'Password reset instructions have been sent to your email.';
@@ -195,11 +198,7 @@ async function submit(): Promise<void> {
         password: password.value,
       });
       if (error) {
-        if (error.message.toLowerCase().includes('invalid login credentials')) {
-          authError.value = 'Invalid email or password. If you have not created an account yet, click Sign Up above.';
-        } else {
-          authError.value = error.message;
-        }
+        authError.value = describeAuthError(error.message, error.status);
         return;
       }
       if (data.session) {
@@ -220,7 +219,7 @@ async function submit(): Promise<void> {
     });
 
     if (error) {
-      authError.value = error.message;
+      authError.value = describeAuthError(error.message, error.status);
       return;
     }
 
@@ -244,7 +243,9 @@ async function submitGuest(): Promise<void> {
 
   const nickname = guestNickname.value.trim();
   if (!GUEST_NICKNAME_PATTERN.test(nickname)) {
-    authError.value = guestNicknameError.value ?? 'Invalid guest nickname.';
+    // The field renders this message itself (BaseInput's error slot), so
+    // copying it into the form-level alert announced it twice.
+    guestNicknameInput.value?.focus();
     return;
   }
 
@@ -264,10 +265,10 @@ async function submitGuest(): Promise<void> {
     });
 
     if (error) {
-      if (error.message.toLowerCase().includes('anonymous sign-ins are disabled') || error.status === 422) {
-        authError.value = 'Anonymous sign-ins are disabled in your Supabase project. In your Supabase Dashboard, go to Authentication > Sign In / Up and enable "Anonymous sign-ins".';
+      if (error.message.toLowerCase().includes('anonymous sign-ins are disabled')) {
+        authError.value = 'Anonymous sign-ins are disabled for this project. Enable "Anonymous sign-ins" in the Supabase dashboard under Authentication → Sign In / Up.';
       } else {
-        authError.value = error.message;
+        authError.value = describeAuthError(error.message, error.status);
       }
       return;
     }
@@ -282,8 +283,10 @@ async function submitGuest(): Promise<void> {
 </script>
 
 <template>
-  <div class="flex min-h-screen items-center justify-center bg-chat-rail p-4">
-    <div class="w-full max-w-md rounded-chat-xl border border-chat-border bg-chat-elevated p-8 shadow-chat-lg">
+  <div class="flex min-h-screen flex-col items-center justify-center gap-3 bg-chat-rail p-4">
+    <div class="w-full max-w-md overflow-hidden rounded-chat-xl border border-chat-border bg-chat-elevated shadow-chat-lg">
+    <DemoModeNotice />
+    <div class="p-8">
       <div class="text-center">
         <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-chat-xl bg-chat-brand shadow-chat-lg" aria-hidden="true">
           <svg viewBox="0 0 24 24" class="h-7 w-7 text-white" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -307,7 +310,7 @@ async function submitGuest(): Promise<void> {
       <div v-if="!isForgot && !isReset" class="mt-6 grid grid-cols-2 gap-1 rounded-chat-md bg-chat-input p-1" role="group" aria-label="Authentication mode">
         <button
           type="button"
-          class="h-9 rounded-chat-sm text-sm font-medium transition-colors duration-chat-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-chat-border-focus"
+          class="min-h-11 rounded-chat-sm text-sm font-medium transition-colors duration-chat-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-chat-border-focus"
           :class="!isSignUp ? 'bg-chat-active text-chat-primary' : 'text-chat-secondary hover:text-chat-primary'"
           :aria-pressed="!isSignUp ? 'true' : 'false'"
           @click="switchMode('signin')"
@@ -316,7 +319,7 @@ async function submitGuest(): Promise<void> {
         </button>
         <button
           type="button"
-          class="h-9 rounded-chat-sm text-sm font-medium transition-colors duration-chat-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-chat-border-focus"
+          class="min-h-11 rounded-chat-sm text-sm font-medium transition-colors duration-chat-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-chat-border-focus"
           :class="isSignUp ? 'bg-chat-active text-chat-primary' : 'text-chat-secondary hover:text-chat-primary'"
           :aria-pressed="isSignUp ? 'true' : 'false'"
           @click="switchMode('signup')"
@@ -331,7 +334,7 @@ async function submitGuest(): Promise<void> {
           ref="alertRef"
           tabindex="-1"
           role="alert"
-          class="rounded-chat-md border border-chat-danger/50 bg-chat-danger/10 px-3 py-2.5 text-sm text-chat-danger focus:outline-none focus:ring-2 focus:ring-chat-danger"
+          class="rounded-chat-md border border-chat-danger/50 bg-chat-danger/10 px-3 py-2.5 text-sm text-chat-danger-text focus:outline-none focus:ring-2 focus:ring-chat-danger"
         >
           {{ authError }}
         </div>
@@ -376,7 +379,7 @@ async function submitGuest(): Promise<void> {
           <div class="text-center">
             <button
               type="button"
-              class="text-xs font-medium text-chat-info hover:underline"
+              class="inline-flex min-h-11 items-center px-3 text-xs font-medium text-chat-info hover:underline"
               @click="switchMode('signin')"
             >
               Back to sign in
@@ -470,6 +473,7 @@ async function submitGuest(): Promise<void> {
           <BaseInput
             v-model="guestNickname"
             id="auth-guest-nickname"
+            ref="guestNicknameInput"
             label="Guest nickname"
             name="guestNickname"
             type="text"
@@ -494,12 +498,13 @@ async function submitGuest(): Promise<void> {
         {{ isSignUp ? 'Already have an account?' : 'New to Channelcast?' }}
         <button
           type="button"
-          class="font-medium text-chat-info underline underline-offset-2 transition-colors duration-chat-fast hover:text-chat-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-chat-border-focus"
+          class="inline-flex min-h-11 items-center px-1 font-medium text-chat-info underline underline-offset-2 transition-colors duration-chat-fast hover:text-chat-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-chat-border-focus"
           @click="switchMode(isSignUp ? 'signin' : 'signup')"
         >
           {{ isSignUp ? 'Sign in' : 'Create an account' }}
         </button>
       </p>
+      </div>
     </div>
   </div>
 </template>

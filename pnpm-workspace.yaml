@@ -1,3 +1,8 @@
 onlyBuiltDependencies:
   - esbuild
   - vue-demi
+
+# Transitive DoS advisory in source-map-js <1.2.2, pulled in by
+# @tailwindcss/node. Pin the patched line.
+overrides:
+  source-map-js: ^1.2.4

@@ -10,24 +10,33 @@ const routes = [
     path: '/',
     name: 'home',
     component: ChannelChatView,
-    meta: { requiresAuth: true },
+    meta: { requiresAuth: true, title: 'Chat' },
   },
   {
     path: '/channels/:slug',
     name: 'channel-chat',
     component: ChannelChatView,
-    meta: { requiresAuth: true },
+    meta: { requiresAuth: true, title: 'Chat' },
   },
   {
     path: '/auth',
     name: 'auth',
     component: AuthView,
+    meta: { title: 'Sign In' },
   },
 ];
 
 export const router = createRouter({
   history: createWebHistory(),
   routes,
+});
+
+/** SEO-001: per-route document titles (e.g. "#general — Channelcast"). */
+router.afterEach((to) => {
+  const base = typeof to.meta.title === 'string' ? to.meta.title : '';
+  const slug = typeof to.params.slug === 'string' ? to.params.slug : '';
+  const page = to.name === 'channel-chat' && slug ? `#${slug}` : base;
+  document.title = page ? `${page} — Channelcast` : 'Channelcast';
 });
 
 /** Accept only same-origin relative paths so the redirect param can't be
