@@ -9,6 +9,16 @@ jobs:
   quality:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Vite inlines the Supabase config at build time, so the bundle Playwright's
+    # `webServer` builds needs it too. These are the prototype project's values
+    # (README → "Local demo mode"): the host no longer resolves, so the boot
+    # probe rejects and the app comes up in `local-demo` mode, which is the
+    # state `tests/e2e/smoke.spec.ts` asserts. The anon key is publishable by
+    # design — it ships to every browser anyway. Without these, `isConfigured`
+    # is false and the shell renders the "Setup Required" diagnostic instead.
+    env:
+      VITE_SUPABASE_URL: https://fkqjvccuyfyaikyrlnnh.supabase.co
+      VITE_SUPABASE_ANON_KEY: sb_publishable_CLjIfmCG5Q4Sf6cJlAg1Tg_C72GA91S
     steps:
       - uses: actions/checkout@v4
 
